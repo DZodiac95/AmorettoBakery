@@ -1,0 +1,43 @@
+<header class="header" [class.header--solid]="scrolled() || menuOpen() || solidRoute()">
+  <div class="container header__inner">
+    <a routerLink="/" class="header__logo" (click)="closeMenu()" aria-label="The Amoretto Bakery, home">
+      <img src="images/brand/logo-cream.png" alt="The Amoretto" width="900" height="396" />
+    </a>
+
+    <button
+      type="button"
+      class="header__toggle"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="site-nav"
+      (click)="toggleMenu()"
+    >
+      <span class="sr-only">Menu</span>
+      <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+    </button>
+
+    <nav id="site-nav" class="header__nav" [class.header__nav--open]="menuOpen()">
+      @for (link of links; track link.label) {
+        @if (link.route) {
+          <a
+            [routerLink]="link.route"
+            [fragment]="link.fragment"
+            routerLinkActive="is-active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            (click)="closeMenu()"
+            >{{ link.label }}</a
+          >
+        } @else {
+          <a [routerLink]="[]" [fragment]="link.fragment" (click)="closeMenu()">{{ link.label }}</a>
+        }
+      }
+      @if (auth.isLoggedIn()) {
+        <a routerLink="/admin/orders" routerLinkActive="is-active" (click)="closeMenu()">Orders</a>
+        <a routerLink="/admin/pastries" routerLinkActive="is-active" (click)="closeMenu()">Pastries</a>
+        <button type="button" class="btn btn--outline-cream header__login" (click)="logout()">Log out</button>
+      } @else {
+        <a [routerLink]="[]" fragment="visit" class="btn btn--cream header__cta" (click)="closeMenu()">Order a cake</a>
+        <a routerLink="/login" class="btn btn--outline-cream header__login" (click)="closeMenu()">Log in</a>
+      }
+    </nav>
+  </div>
+</header>

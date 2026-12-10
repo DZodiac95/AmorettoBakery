@@ -1,0 +1,67 @@
+.orders__code {
+  font-weight: 700;
+  color: var(--forest);
+  white-space: nowrap;
+}
+
+.orders__name {
+  font-weight: 600;
+}
+
+.orders__sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.orders__total {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pay {
+  font-weight: 600;
+  color: #9a5b12;
+
+  &--paid {
+    color: var(--forest-soft);
+  }
+}
+
+.badge {
+  display: inline-block !important;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &--pending {
+    background: #fdf0d9;
+    color: #9a5b12;
+  }
+
+  &--confirmed {
+    background: var(--sage-soft);
+    color: var(--forest);
+  }
+
+  &--baking {
+    background: #f8e2c6;
+    color: #8a4b10;
+  }
+
+  &--delivering {
+    background: #dde9f3;
+    color: #22506f;
+  }
+
+  &--completed {
+    background: var(--forest);
+    color: var(--cream);
+  }
+
+  &--cancelled {
+    background: #f1e4e1;
+    color: #8a2b1f;
+  }
+}

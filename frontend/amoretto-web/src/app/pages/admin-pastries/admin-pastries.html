@@ -1,0 +1,132 @@
+<section class="admin">
+  <div class="container">
+    <header class="admin__header">
+      <div>
+        <span class="eyebrow">The menu</span>
+        <h1>Pastries</h1>
+        @if (!loading() && !loadError()) {
+          <p class="admin__meta">{{ pastries().length }} pastries · {{ availableCount() }} available to order</p>
+        }
+      </div>
+      @if (canCreate()) {
+        <button type="button" class="btn btn--forest" (click)="formOpen.set(true)">
+          <span aria-hidden="true">+</span> New pastry
+        </button>
+      }
+    </header>
+
+    <div class="table-card">
+      @if (loading()) {
+        <p class="table-state">Loading pastries…</p>
+      } @else if (loadError()) {
+        <div class="table-state">
+          <p>{{ loadError() }}</p>
+          <button type="button" class="btn btn--ghost" (click)="load()">Try again</button>
+        </div>
+      } @else if (pastries().length === 0) {
+        <p class="table-state">No pastries yet. Add the first one with “New pastry”.</p>
+      } @else {
+        @if (canDelete() && selection.count() > 0) {
+          <div class="selection-bar" role="status">
+            <span>{{ selection.count() }} selected</span>
+            <button type="button" class="selection-bar__clear" (click)="selection.clear()">Clear</button>
+            <button type="button" class="btn btn--danger" (click)="askDelete(selection.selectedIds())">Delete selected</button>
+          </div>
+        }
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                @if (canDelete()) {
+                  <th scope="col" class="select">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all pastries"
+                      [checked]="selection.allSelected()"
+                      [indeterminate]="selection.someSelected()"
+                      (change)="selection.toggleAll()"
+                    />
+                  </th>
+                }
+                <th scope="col">Pastry</th>
+                <th scope="col">Category</th>
+                <th scope="col" class="num">Price</th>
+                <th scope="col">Featured</th>
+                <th scope="col">Status</th>
+                @if (canDelete()) {
+                  <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (pastry of pastries(); track pastry.id) {
+                <tr [class.is-new]="pastry.id === highlightId()" [class.is-selected]="selection.has(pastry.id)">
+                  @if (canDelete()) {
+                    <td class="select">
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Select ' + pastry.name"
+                        [checked]="selection.has(pastry.id)"
+                        (change)="selection.toggle(pastry.id)"
+                      />
+                    </td>
+                  }
+                  <td>
+                    <div class="pastry">
+                      <img
+                        class="pastry__thumb"
+                        [src]="pastry.imageUrl || 'images/brand/logo-green.png'"
+                        [class.pastry__thumb--empty]="!pastry.imageUrl"
+                        alt=""
+                        loading="lazy"
+                      />
+                      <div>
+                        <span class="pastry__name">{{ pastry.name }}</span>
+                        <span class="pastry__slug">/{{ pastry.slug }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ pastry.categoryName }}</td>
+                  <td class="num pastry__price">{{ pastry.price | vnd }}</td>
+                  <td>
+                    @if (pastry.isFeatured) {
+                      <span class="flag">★ Featured</span>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td>
+                    <span class="badge" [class.badge--available]="pastry.isAvailable" [class.badge--hidden]="!pastry.isAvailable">
+                      {{ pastry.isAvailable ? 'Available' : 'Not available' }}
+                    </span>
+                  </td>
+                  @if (canDelete()) {
+                    <td class="actions">
+                      <button type="button" class="row-delete" [attr.aria-label]="'Delete ' + pastry.name" title="Delete" (click)="askDelete([pastry.id])">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+@if (formOpen()) {
+  <app-pastry-form (saved)="onSaved($event)" (closed)="formOpen.set(false)" />
+}
+
+@if (pendingDelete(); as ids) {
+  <app-confirm-dialog
+    [title]="ids.length === 1 ? 'Delete this pastry?' : 'Delete ' + ids.length + ' pastries?'"
+    [message]="deleteMessage()"
+    [busy]="deleting()"
+    (confirmed)="confirmDelete()"
+    (cancelled)="pendingDelete.set(null)"
+  />
+}

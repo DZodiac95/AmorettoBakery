@@ -1,0 +1,124 @@
+<section class="admin">
+  <div class="container">
+    <header class="admin__header">
+      <div>
+        <span class="eyebrow">Hello{{ user() ? ', ' + user()!.fullName : '' }}</span>
+        <h1>Orders</h1>
+        @if (!loading() && !loadError()) {
+          <p class="admin__meta">{{ orders().length }} orders · {{ openCount() }} still in progress</p>
+        }
+      </div>
+      @if (canCreate()) {
+        <button type="button" class="btn btn--forest" (click)="formOpen.set(true)">
+          <span aria-hidden="true">+</span> New order
+        </button>
+      }
+    </header>
+
+    <div class="table-card">
+      @if (loading()) {
+        <p class="table-state">Loading orders…</p>
+      } @else if (loadError()) {
+        <div class="table-state">
+          <p>{{ loadError() }}</p>
+          <button type="button" class="btn btn--ghost" (click)="load()">Try again</button>
+        </div>
+      } @else if (orders().length === 0) {
+        <p class="table-state">No orders yet. Create the first one with “New order”.</p>
+      } @else {
+        @if (canDelete() && selection.count() > 0) {
+          <div class="selection-bar" role="status">
+            <span>{{ selection.count() }} selected</span>
+            <button type="button" class="selection-bar__clear" (click)="selection.clear()">Clear</button>
+            <button type="button" class="btn btn--danger" (click)="askDelete(selection.selectedIds())">Delete selected</button>
+          </div>
+        }
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                @if (canDelete()) {
+                  <th scope="col" class="select">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all orders"
+                      [checked]="selection.allSelected()"
+                      [indeterminate]="selection.someSelected()"
+                      (change)="selection.toggleAll()"
+                    />
+                  </th>
+                }
+                <th scope="col">Order</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Delivery</th>
+                <th scope="col" class="num">Total</th>
+                <th scope="col">Payment</th>
+                <th scope="col">Status</th>
+                @if (canDelete()) {
+                  <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (order of orders(); track order.id) {
+                <tr [class.is-new]="order.id === highlightId()" [class.is-selected]="selection.has(order.id)">
+                  @if (canDelete()) {
+                    <td class="select">
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Select ' + order.orderCode"
+                        [checked]="selection.has(order.id)"
+                        (change)="selection.toggle(order.id)"
+                      />
+                    </td>
+                  }
+                  <td>
+                    <span class="orders__code">{{ order.orderCode }}</span>
+                    <span class="orders__sub">{{ order.createdAt | date: 'dd/MM HH:mm' }}</span>
+                  </td>
+                  <td>
+                    <span class="orders__name">{{ order.recipientName }}</span>
+                    @if (order.recipientPhone) {
+                      <span class="orders__sub">{{ order.recipientPhone }}</span>
+                    }
+                  </td>
+                  <td>
+                    <span>{{ order.deliveryDate | date: 'EEE dd/MM/yyyy' }}</span>
+                    <span class="orders__sub">{{ order.deliveryTimeSlot ?? 'Any time' }}</span>
+                  </td>
+                  <td class="num orders__total">{{ order.totalAmount | vnd }}</td>
+                  <td>
+                    <span class="pay" [class.pay--paid]="order.paymentStatus === 'Paid'">{{ order.paymentStatus }}</span>
+                    <span class="orders__sub">{{ paymentLabel(order) }}</span>
+                  </td>
+                  <td><span [class]="statusClass(order.status)">{{ order.status }}</span></td>
+                  @if (canDelete()) {
+                    <td class="actions">
+                      <button type="button" class="row-delete" [attr.aria-label]="'Delete ' + order.orderCode" title="Delete" (click)="askDelete([order.id])">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+@if (formOpen()) {
+  <app-order-form (saved)="onSaved($event)" (closed)="formOpen.set(false)" />
+}
+
+@if (pendingDelete(); as ids) {
+  <app-confirm-dialog
+    [title]="ids.length === 1 ? 'Delete this order?' : 'Delete ' + ids.length + ' orders?'"
+    [message]="deleteMessage()"
+    [busy]="deleting()"
+    (confirmed)="confirmDelete()"
+    (cancelled)="pendingDelete.set(null)"
+  />
+}

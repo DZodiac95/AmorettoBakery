@@ -1,0 +1,39 @@
+<section class="login">
+  <div class="login__card">
+    <img class="login__logo" src="images/brand/logo-green.png" alt="The Amoretto" width="900" height="396" />
+    <span class="eyebrow">Back office</span>
+    <h1>Sign in</h1>
+    <p class="login__lead">For Amoretto staff, to manage orders and the menu.</p>
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <label class="field">
+        <span class="field__label">Username or email</span>
+        <input type="text" formControlName="login" autocomplete="username" autofocus />
+        @if (form.controls.login.touched && form.controls.login.invalid) {
+          <span class="field__error">Enter your username or email.</span>
+        }
+      </label>
+
+      <label class="field">
+        <span class="field__label">Password</span>
+        <span class="field__password">
+          <input [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="current-password" />
+          <button type="button" class="field__reveal" (click)="showPassword.set(!showPassword())">
+            {{ showPassword() ? 'Hide' : 'Show' }}
+          </button>
+        </span>
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <span class="field__error">Enter your password.</span>
+        }
+      </label>
+
+      @if (error()) {
+        <p class="login__error" role="alert">{{ error() }}</p>
+      }
+
+      <button type="submit" class="btn btn--forest login__submit" [disabled]="submitting()">
+        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+  </div>
+</section>

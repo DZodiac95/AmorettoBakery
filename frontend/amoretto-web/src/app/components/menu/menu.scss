@@ -1,0 +1,70 @@
+.menu__head {
+  text-align: center;
+  max-width: 40rem;
+  margin: 0 auto 2.5rem;
+}
+
+.menu__intro {
+  color: var(--muted);
+  margin: 0;
+}
+
+.menu__filters {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 2.75rem;
+
+  button {
+    font: 600 0.9rem var(--font-sans);
+    padding: 0.6rem 1.4rem;
+    border-radius: 999px;
+    border: 2px solid var(--forest);
+    background: transparent;
+    color: var(--forest);
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease;
+
+    &:hover,
+    &[aria-selected='true'] {
+      background: var(--forest);
+      color: var(--cream);
+    }
+  }
+}
+
+.menu__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 2rem;
+}
+
+.menu__empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--muted);
+
+  p {
+    margin: 0 0 1rem;
+  }
+}
+
+.menu__skeleton {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, var(--cream-soft) 30%, #f3ead0 50%, var(--cream-soft) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}

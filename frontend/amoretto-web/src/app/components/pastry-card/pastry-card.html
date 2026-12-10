@@ -1,0 +1,19 @@
+@let p = pastry();
+<article class="card">
+  <div class="card__media">
+    <img [src]="p.imageUrl || 'images/brand/logo-green.png'" [alt]="p.name" loading="lazy" />
+    <span class="card__tag">{{ p.categoryName }}</span>
+  </div>
+  <div class="card__body">
+    <h3 class="card__title">{{ p.name }}</h3>
+    <p class="card__desc">{{ p.description }}</p>
+    <div class="card__foot">
+      <span class="card__price">{{ p.price | vnd }}</span>
+      @if (p.isAvailable) {
+        <a class="card__order" href="#visit">Order</a>
+      } @else {
+        <span class="card__soldout">Sold out</span>
+      }
+    </div>
+  </div>
+</article>

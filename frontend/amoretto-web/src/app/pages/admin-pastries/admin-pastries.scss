@@ -1,0 +1,73 @@
+.pastry {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+
+  span {
+    display: block;
+  }
+}
+
+.pastry__thumb {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--cream-soft);
+
+  &--empty {
+    padding: 8px;
+    object-fit: contain;
+    opacity: 0.5;
+  }
+}
+
+.pastry__name {
+  font-weight: 700;
+  color: var(--forest);
+}
+
+.pastry__slug {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.pastry__price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.flag {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #9a5b12;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &--available {
+    background: var(--sage-soft);
+    color: var(--forest);
+  }
+
+  &--hidden {
+    background: #f1e4e1;
+    color: #8a2b1f;
+  }
+}
+
+.is-new .badge--available {
+  background: #fff;
+}

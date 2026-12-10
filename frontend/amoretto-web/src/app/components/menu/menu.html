@@ -1,0 +1,43 @@
+<section class="section menu" id="menu">
+  <div class="container">
+    <header class="menu__head">
+      <span class="eyebrow">fresh from our oven</span>
+      <h2 class="section-title">Our signature menu</h2>
+      <p class="menu__intro">Whole cakes serve 6 to 8. Slices, choux and tiramisu are available daily until sold out.</p>
+    </header>
+
+    <div class="menu__filters" role="tablist" aria-label="Filter by category">
+      <button type="button" role="tab" [attr.aria-selected]="selected() === 'all'" (click)="select('all')">All</button>
+      @for (category of categories(); track category.id) {
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="selected() === category.slug"
+          (click)="select(category.slug)"
+        >
+          {{ category.name }}
+        </button>
+      }
+    </div>
+
+    <div class="menu__grid" [attr.aria-busy]="loading()">
+      @if (loading()) {
+        @for (n of [1, 2, 3]; track n) {
+          <div class="menu__skeleton" aria-hidden="true"></div>
+        }
+        <p class="menu__empty">Warming up the oven… the menu is on its way.</p>
+      } @else if (failed()) {
+        <div class="menu__empty">
+          <p>We couldn't load the menu right now.</p>
+          <button type="button" class="btn btn--forest" (click)="load()">Try again</button>
+        </div>
+      } @else {
+        @for (pastry of visible(); track pastry.id) {
+          <app-pastry-card [pastry]="pastry" />
+        } @empty {
+          <p class="menu__empty">Nothing here yet. Check back soon!</p>
+        }
+      }
+    </div>
+  </div>
+</section>

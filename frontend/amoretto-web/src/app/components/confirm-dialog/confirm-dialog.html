@@ -1,0 +1,26 @@
+<div class="modal" (click)="close()">
+  <div
+    class="modal__panel confirm"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="confirm-title"
+    aria-describedby="confirm-message"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm__body">
+      <span class="confirm__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+        </svg>
+      </span>
+      <h2 id="confirm-title">{{ title() }}</h2>
+      <p id="confirm-message">{{ message() }}</p>
+    </div>
+    <footer class="modal__footer">
+      <button #cancelButton type="button" class="btn btn--ghost" (click)="close()" [disabled]="busy()">Cancel</button>
+      <button type="button" class="btn btn--danger" (click)="confirmed.emit()" [disabled]="busy()">
+        {{ busy() ? busyLabel() : confirmLabel() }}
+      </button>
+    </footer>
+  </div>
+</div>

@@ -1,0 +1,40 @@
+<footer class="visit" id="visit">
+  <div class="container visit__grid">
+    <div class="visit__brand">
+      <img src="images/brand/logo-cream.png" alt="The Amoretto" width="900" height="396" loading="lazy" />
+      <p>Handmade cakes, mousses and pastries, baked fresh every day.</p>
+    </div>
+
+    <div class="visit__hours">
+      <h3>Opening hours</h3>
+      <p class="visit__days">{{ hours.days }}</p>
+      <p class="visit__note">{{ hours.note }}</p>
+    </div>
+
+    <div class="visit__order">
+      <h3>Order a cake</h3>
+      <p>Custom cakes need 2 days' notice. Message us with the date, size and flavour.</p>
+      <ul class="visit__socials" aria-label="Follow and message The Amoretto">
+        @for (s of socials; track s.name) {
+          <li>
+            <a
+              [class]="'social social--' + s.name.toLowerCase()"
+              [href]="s.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="s.name + ' (opens in a new tab)'"
+              [title]="s.name + ': ' + s.label"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path [attr.d]="s.icon" /></svg>
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+
+  <div class="container visit__bottom">
+    <span>&copy; {{ year }} The Amoretto Bakery</span>
+    <span class="script">made with a little love</span>
+  </div>
+</footer>

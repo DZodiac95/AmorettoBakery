@@ -1,0 +1,189 @@
+using System.Security.Cryptography;
+using Amoretto.Application.Abstractions;
+using Amoretto.Application.Common;
+using Amoretto.Application.Dtos;
+using Amoretto.Application.Mapping;
+using Amoretto.Domain.Entities;
+using Amoretto.Domain.Enums;
+using Amoretto.Domain.Exceptions;
+using Amoretto.Domain.Repositories;
+using FluentValidation;
+using Microsoft.Extensions.Options;
+
+namespace Amoretto.Application.Services;
+
+public interface IOrderService
+{
+    Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default);
+    Task<OrderDto> GetMineAsync(Guid consumerId, string orderCode, CancellationToken ct = default);
+    Task<OrderDto> CancelMineAsync(Guid consumerId, string orderCode, CancelOrderRequest request, CancellationToken ct = default);
+
+    Task<OrderDto> CreateForCustomerAsync(PlaceOrderRequest request, Guid byUserId, CancellationToken ct = default);
+    Task<PagedResult<OrderSummaryDto>> SearchAsync(OrderSearchQuery query, CancellationToken ct = default);
+    Task<OrderDto> GetAsync(Guid orderId, CancellationToken ct = default);
+    Task<OrderDto> ChangeStatusAsync(Guid orderId, OrderStatus status, Guid byUserId, CancellationToken ct = default);
+    Task<OrderDto> ChangePaymentStatusAsync(Guid orderId, PaymentStatus status, Guid byUserId, CancellationToken ct = default);
+    Task<OrderDto> CancelAsync(Guid orderId, CancelOrderRequest request, Guid byUserId, CancellationToken ct = default);
+    Task DeleteAsync(Guid orderId, CancellationToken ct = default);
+}
+
+public class OrderService(
+    IOrderRepository orders,
+    IPastryRepository pastries,
+    IConsumerRepository consumers,
+    IPasswordHasher passwordHasher,
+    IUnitOfWork unitOfWork,
+    IValidator<PlaceOrderRequest> placeValidator,
+    IValidator<OrderSearchQuery> searchValidator,
+    IOptions<OrderOptions> options) : IOrderService
+{
+    private readonly OrderOptions _options = options.Value;
+
+    public Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default) =>
+        CreateAsync(request, _ => Task.FromResult(consumerId), handledByUserId: null, ct);
+
+    public Task<OrderDto> CreateForCustomerAsync(PlaceOrderRequest request, Guid byUserId, CancellationToken ct = default) =>
+        CreateAsync(request, c => FindOrCreateConsumerAsync(request, c), byUserId, ct);
+
+    private async Task<Guid> FindOrCreateConsumerAsync(PlaceOrderRequest request, CancellationToken ct)
+    {
+        var phone = new string(request.RecipientPhone.Where(c => char.IsDigit(c) || c == '+').ToArray());
+        var existing = await consumers.GetByPhoneAsync(phone, ct);
+        if (existing is not null) return existing.Id;
+
+        var username = $"guest{phone.TrimStart('+')}";
+        for (var n = 2; await consumers.UsernameExistsAsync(username, ct); n++)
+            username = $"guest{phone.TrimStart('+')}-{n}";
+
+        var consumer = new Consumer(username, request.RecipientName, null, phone);
+        consumer.SetPasswordHash(passwordHasher.Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+        consumers.Add(consumer);
+        return consumer.Id;
+    }
+
+    private async Task<OrderDto> CreateAsync(PlaceOrderRequest request, Func<CancellationToken, Task<Guid>> resolveConsumer,
+        Guid? handledByUserId, CancellationToken ct)
+    {
+        await placeValidator.ValidateAndThrowAsync(request, ct);
+
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, GetTimeZone());
+        var today = DateOnly.FromDateTime(nowLocal);
+        if (request.DeliveryDate < today)
+            throw new DomainException("Delivery date can't be in the past.");
+
+        if (request.Items.Any(i => !string.IsNullOrWhiteSpace(i.CakeMessage)))
+        {
+            var earliest = DateOnly.FromDateTime(nowLocal.AddHours(_options.CakeMessageNoticeHours));
+            if (request.DeliveryDate < earliest)
+                throw new DomainException(
+                    $"Birthday cakes need at least {_options.CakeMessageNoticeHours} hours' notice. The earliest delivery date is {earliest:dd/MM/yyyy}.");
+        }
+
+        var ids = request.Items.Select(i => i.PastryId).Distinct().ToList();
+        var found = (await pastries.GetByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
+        var missing = ids.Where(id => !found.ContainsKey(id)).ToList();
+        if (missing.Count > 0) throw new NotFoundException("Pastry", string.Join(", ", missing));
+
+        var consumerId = await resolveConsumer(ct);
+        var order = new Order(await NewOrderCodeAsync(nowLocal, ct), consumerId, request.RecipientName,
+            request.RecipientPhone, request.DeliveryAddress, request.District, request.DeliveryDate,
+            request.DeliveryTimeSlot, request.Note, _options.DeliveryFee, request.PaymentMethod);
+
+        foreach (var item in request.Items)
+            order.AddItem(found[item.PastryId], item.Quantity, item.CakeMessage);
+        if (handledByUserId is Guid userId) order.AssignHandler(userId);
+
+        orders.Add(order);
+        await unitOfWork.SaveChangesAsync(ct);
+        return (await orders.GetWithItemsAsync(order.Id, ct))!.ToDto();
+    }
+
+    public async Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default) =>
+        (await orders.ListForConsumerAsync(consumerId, ct)).Select(o => o.ToSummaryDto()).ToList();
+
+    public async Task<OrderDto> GetMineAsync(Guid consumerId, string orderCode, CancellationToken ct = default) =>
+        (await GetOwnedAsync(consumerId, orderCode, ct)).ToDto();
+
+    public async Task<OrderDto> CancelMineAsync(Guid consumerId, string orderCode, CancelOrderRequest request, CancellationToken ct = default)
+    {
+        var order = await GetOwnedAsync(consumerId, orderCode, ct);
+        order.CancelByConsumer(request.Reason);
+        await unitOfWork.SaveChangesAsync(ct);
+        return order.ToDto();
+    }
+
+    public async Task<PagedResult<OrderSummaryDto>> SearchAsync(OrderSearchQuery query, CancellationToken ct = default)
+    {
+        await searchValidator.ValidateAndThrowAsync(query, ct);
+        var (items, total) = await orders.SearchAsync(query.Status, query.DeliveryDate, query.Page, query.PageSize, ct);
+        return new PagedResult<OrderSummaryDto>(items.Select(o => o.ToSummaryDto()).ToList(), query.Page, query.PageSize, total);
+    }
+
+    public async Task<OrderDto> GetAsync(Guid orderId, CancellationToken ct = default) =>
+        (await LoadAsync(orderId, ct)).ToDto();
+
+    public async Task<OrderDto> ChangeStatusAsync(Guid orderId, OrderStatus status, Guid byUserId, CancellationToken ct = default)
+    {
+        if (status == OrderStatus.Cancelled)
+            throw new DomainException("Use the cancel endpoint to cancel an order.");
+        var order = await LoadAsync(orderId, ct);
+        order.ChangeStatus(status, byUserId);
+        await unitOfWork.SaveChangesAsync(ct);
+        return order.ToDto();
+    }
+
+    public async Task<OrderDto> ChangePaymentStatusAsync(Guid orderId, PaymentStatus status, Guid byUserId, CancellationToken ct = default)
+    {
+        var order = await LoadAsync(orderId, ct);
+        order.SetPaymentStatus(status, byUserId);
+        await unitOfWork.SaveChangesAsync(ct);
+        return order.ToDto();
+    }
+
+    public async Task DeleteAsync(Guid orderId, CancellationToken ct = default)
+    {
+        var order = await orders.GetWithItemsAsync(orderId, ct) ?? throw new NotFoundException("Order", orderId);
+        orders.Remove(order);
+        await unitOfWork.SaveChangesAsync(ct);
+    }
+
+    public async Task<OrderDto> CancelAsync(Guid orderId, CancelOrderRequest request, Guid byUserId, CancellationToken ct = default)
+    {
+        var order = await LoadAsync(orderId, ct);
+        order.Cancel(request.Reason, byUserId);
+        await unitOfWork.SaveChangesAsync(ct);
+        return order.ToDto();
+    }
+
+    private async Task<Order> LoadAsync(Guid orderId, CancellationToken ct) =>
+        await orders.GetWithItemsAsync(orderId, ct) ?? throw new NotFoundException("Order", orderId);
+
+    private async Task<Order> GetOwnedAsync(Guid consumerId, string orderCode, CancellationToken ct)
+    {
+        var order = await orders.GetByCodeWithItemsAsync(orderCode, ct);
+        if (order is null || order.ConsumerId != consumerId) throw new NotFoundException("Order", orderCode);
+        return order;
+    }
+
+    private async Task<string> NewOrderCodeAsync(DateTime nowLocal, CancellationToken ct)
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var suffix = string.Create(4, alphabet, (span, chars) =>
+            {
+                for (var i = 0; i < span.Length; i++) span[i] = chars[RandomNumberGenerator.GetInt32(chars.Length)];
+            });
+            var code = $"AMR-{nowLocal:yyMMdd}-{suffix}";
+            if (!await orders.CodeExistsAsync(code, ct)) return code;
+        }
+        throw new DomainException("Could not create an order code. Please try again.");
+    }
+
+    private TimeZoneInfo GetTimeZone()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(_options.TimeZone); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.CreateCustomTimeZone("UTC+7", TimeSpan.FromHours(7), "UTC+7", "UTC+7"); }
+    }
+}

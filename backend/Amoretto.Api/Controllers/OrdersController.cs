@@ -1,0 +1,32 @@
+using Amoretto.Api.Infrastructure;
+using Amoretto.Application.Dtos;
+using Amoretto.Application.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Amoretto.Api.Controllers;
+
+[ApiController]
+[Route("api/orders")]
+[Authorize(Policy = Policies.Consumer)]
+public class OrdersController(IOrderService orders) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult<OrderDto>> Place(PlaceOrderRequest request, CancellationToken ct)
+    {
+        var order = await orders.PlaceAsync(User.GetAccountId(), request, ct);
+        return CreatedAtAction(nameof(Get), new { orderCode = order.OrderCode }, order);
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<OrderSummaryDto>>> ListMine(CancellationToken ct) =>
+        Ok(await orders.ListMineAsync(User.GetAccountId(), ct));
+
+    [HttpGet("{orderCode}")]
+    public async Task<ActionResult<OrderDto>> Get(string orderCode, CancellationToken ct) =>
+        Ok(await orders.GetMineAsync(User.GetAccountId(), orderCode, ct));
+
+    [HttpPost("{orderCode}/cancel")]
+    public async Task<ActionResult<OrderDto>> Cancel(string orderCode, CancelOrderRequest request, CancellationToken ct) =>
+        Ok(await orders.CancelMineAsync(User.GetAccountId(), orderCode, request, ct));
+}

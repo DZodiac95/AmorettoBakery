@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Amoretto.Api/Amoretto.Api.csproj" />
+  <Project Path="Amoretto.Application/Amoretto.Application.csproj" />
+  <Project Path="Amoretto.Domain/Amoretto.Domain.csproj" />
+  <Project Path="Amoretto.Infrastructure/Amoretto.Infrastructure.csproj" />
+</Solution>

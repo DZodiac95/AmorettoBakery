@@ -1,0 +1,138 @@
+<div class="modal" (click)="closed.emit()">
+  <div
+    class="modal__panel"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="order-form-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="modal__header">
+      <div>
+        <span class="eyebrow">New order</span>
+        <h2 id="order-form-title">Create an order</h2>
+      </div>
+      <button type="button" class="modal__close" (click)="closed.emit()" aria-label="Close">×</button>
+    </header>
+
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate class="modal__body">
+      <fieldset>
+        <legend>Customer</legend>
+        <div class="grid grid--2">
+          <label class="field">
+            <span class="field__label">Recipient name *</span>
+            <input #firstField type="text" formControlName="recipientName" />
+            @if (form.controls.recipientName.touched && form.controls.recipientName.invalid) {
+              <span class="field__error">Enter the recipient's name.</span>
+            }
+          </label>
+          <label class="field">
+            <span class="field__label">Phone number *</span>
+            <input type="tel" formControlName="recipientPhone" placeholder="09xx xxx xxx" />
+            @if (form.controls.recipientPhone.touched && form.controls.recipientPhone.invalid) {
+              <span class="field__error">Enter a valid phone number.</span>
+            }
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Delivery</legend>
+        <div class="grid grid--3-1">
+          <label class="field">
+            <span class="field__label">Address *</span>
+            <input type="text" formControlName="deliveryAddress" />
+            @if (form.controls.deliveryAddress.touched && form.controls.deliveryAddress.invalid) {
+              <span class="field__error">Enter the delivery address.</span>
+            }
+          </label>
+          <label class="field">
+            <span class="field__label">District</span>
+            <input type="text" formControlName="district" />
+          </label>
+        </div>
+        <div class="grid grid--3">
+          <label class="field">
+            <span class="field__label">Delivery date *</span>
+            <input type="date" formControlName="deliveryDate" [min]="minDate" />
+          </label>
+          <label class="field">
+            <span class="field__label">Time slot</span>
+            <select formControlName="deliveryTimeSlot">
+              @for (slot of timeSlots; track slot) {
+                <option [value]="slot">{{ slot }}</option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">Payment</span>
+            <select formControlName="paymentMethod">
+              @for (method of paymentMethods; track method.value) {
+                <option [value]="method.value">{{ method.label }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Items</legend>
+        <div formArrayName="items" class="items">
+          @for (item of items.controls; track item; let i = $index) {
+            <div class="item" [formGroupName]="i">
+              <label class="field item__pastry">
+                <span class="field__label">Pastry *</span>
+                <select formControlName="pastryId">
+                  <option value="" disabled>Choose a pastry</option>
+                  @for (pastry of pastries(); track pastry.id) {
+                    <option [value]="pastry.id">{{ pastry.name }} · {{ pastry.price | vnd }}</option>
+                  }
+                </select>
+              </label>
+              <label class="field item__qty">
+                <span class="field__label">Qty *</span>
+                <input type="number" min="1" max="50" formControlName="quantity" />
+              </label>
+              <label class="field item__message">
+                <span class="field__label">Cake message</span>
+                <input type="text" formControlName="cakeMessage" placeholder="Happy birthday!" />
+              </label>
+              <span class="item__total">{{ priceOf(item.value.pastryId) * (item.value.quantity || 0) | vnd }}</span>
+              <button
+                type="button"
+                class="item__remove"
+                (click)="removeItem(i)"
+                [disabled]="items.length === 1"
+                aria-label="Remove item"
+              >
+                ×
+              </button>
+            </div>
+          }
+        </div>
+        <button type="button" class="btn btn--ghost add-item" (click)="addItem()">+ Add another item</button>
+      </fieldset>
+
+      <label class="field">
+        <span class="field__label">Note</span>
+        <textarea formControlName="note" rows="2" placeholder="Anything the baker or driver should know"></textarea>
+      </label>
+
+      <div class="summary">
+        <div><span>Subtotal</span><strong>{{ subtotal() | vnd }}</strong></div>
+        <div><span>Delivery</span><strong>{{ deliveryFee | vnd }}</strong></div>
+        <div class="summary__total"><span>Total</span><strong>{{ total() | vnd }}</strong></div>
+      </div>
+
+      @if (saveError()) {
+        <p class="save-error" role="alert">{{ saveError() }}</p>
+      }
+
+      <footer class="modal__footer">
+        <button type="button" class="btn btn--ghost" (click)="closed.emit()" [disabled]="saving()">Cancel</button>
+        <button type="submit" class="btn btn--forest" [disabled]="saving()">
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </footer>
+    </form>
+  </div>
+</div>

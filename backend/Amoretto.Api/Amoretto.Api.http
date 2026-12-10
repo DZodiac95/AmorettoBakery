@@ -1,0 +1,88 @@
+@host = http://localhost:5080
+@pastryId1 = paste-a-pastry-id-from-GET-/api/pastries
+@pastryId2 = paste-another-pastry-id
+@orderId = paste-an-order-id-from-GET-/api/admin/orders
+
+###
+GET {{host}}/api/pastries
+
+###
+GET {{host}}/api/categories
+
+###
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "lan.tran",
+  "fullName": "Tran Thi Lan",
+  "email": "lan@example.com",
+  "phoneNumber": "0912345678",
+  "password": "Secret123"
+}
+
+###
+# @name consumerLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "login": "testuser", "password": "Customer@123" }
+
+###
+POST {{host}}/api/orders
+Authorization: Bearer {{consumerLogin.response.body.token}}
+Content-Type: application/json
+
+{
+  "recipientName": "Nguyen Van An",
+  "recipientPhone": "0900000001",
+  "deliveryAddress": "12 Example Street",
+  "district": "Thanh Xuan",
+  "deliveryDate": "2026-12-24",
+  "deliveryTimeSlot": "10:00-12:00",
+  "paymentMethod": "BankTransfer",
+  "items": [
+    { "pastryId": "{{pastryId1}}", "quantity": 1, "cakeMessage": "Merry Christmas!" },
+    { "pastryId": "{{pastryId2}}", "quantity": 2 }
+  ]
+}
+
+###
+GET {{host}}/api/orders
+Authorization: Bearer {{consumerLogin.response.body.token}}
+
+###
+# @name staffLogin
+POST {{host}}/api/admin/auth/login
+Content-Type: application/json
+
+{ "login": "nhat.minh", "password": "Admin@123" }
+
+###
+POST {{host}}/api/admin/orders
+Authorization: Bearer {{staffLogin.response.body.token}}
+Content-Type: application/json
+
+{
+  "recipientName": "Bui Thi Mai",
+  "recipientPhone": "0901234567",
+  "deliveryAddress": "5 Hang Gai",
+  "district": "Hoan Kiem",
+  "deliveryDate": "2026-12-24",
+  "deliveryTimeSlot": "10:00-12:00",
+  "paymentMethod": "Cash",
+  "items": [
+    { "pastryId": "{{pastryId1}}", "quantity": 1 }
+  ]
+}
+
+###
+GET {{host}}/api/admin/orders?status=Pending
+Authorization: Bearer {{staffLogin.response.body.token}}
+
+###
+PATCH {{host}}/api/admin/orders/{{orderId}}/status
+Authorization: Bearer {{staffLogin.response.body.token}}
+Content-Type: application/json
+
+{ "status": "Confirmed" }

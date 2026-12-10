@@ -1,0 +1,27 @@
+<section class="section about" id="about">
+  <div class="container about__inner">
+    <div class="about__media">
+      <img src="images/products/tiramisu.jpg" alt="Classic tiramisu slices dusted with cocoa" loading="lazy" />
+      <img src="images/products/lemon-mint-cake.jpg" alt="Lemon mint cake with a slice served" loading="lazy" />
+    </div>
+
+    <div class="about__copy">
+      <span class="eyebrow">our story</span>
+      <h2 class="section-title">A little bakery with a lot of heart</h2>
+      <p>
+        <strong>Amoretto</strong> means "little love" in Italian, and that is exactly how we bake. What started as
+        birthday cakes for friends grew into a small bakery where every order is still treated like it is for
+        someone we know.
+      </p>
+      <ul class="about__values">
+        @for (value of values; track value.title) {
+          <li>
+            <h3>{{ value.title }}</h3>
+            <p>{{ value.text }}</p>
+          </li>
+        }
+      </ul>
+      <a routerLink="/our-story" class="btn btn--forest about__more">Read our full story</a>
+    </div>
+  </div>
+</section>
