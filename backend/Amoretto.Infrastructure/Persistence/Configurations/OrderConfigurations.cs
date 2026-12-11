@@ -44,6 +44,7 @@ internal class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
     public void Configure(EntityTypeBuilder<OrderItem> e)
     {
         e.ToTable("OrderItems");
+        e.Property(x => x.Id).ValueGeneratedNever();
         e.Property(x => x.PastryName).HasMaxLength(100).IsRequired();
         e.Property(x => x.UnitPrice).HasPrecision(12, 0);
         e.Property(x => x.LineTotal).HasPrecision(12, 0)

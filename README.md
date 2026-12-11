@@ -92,6 +92,7 @@ Swagger opens at http://localhost:5080/swagger.
 | GET    | /api/admin/auth/me | signed-in staff |
 | POST   | /api/admin/orders | `orders.create`: staff enter an order for a customer, e.g. a phone order. The order is linked to the customer with the same phone number, or a guest customer account is created. |
 | GET    | /api/admin/orders, /api/admin/orders/{id} | `orders.view` (filters: `?status=`, `?deliveryDate=`, `?page=`) |
+| PUT    | /api/admin/orders/{id} | `orders.update`: edit the customer, delivery details, items, status and payment status of an open order. Items already on the order keep the price they were ordered at. Completed and cancelled orders can't be edited, apart from their payment status. |
 | PATCH  | /api/admin/orders/{id}/status | `orders.update` (Pending → Confirmed → Baking → Delivering → Completed) |
 | PATCH  | /api/admin/orders/{id}/payment-status | `orders.update` |
 | POST   | /api/admin/orders/{id}/cancel | `orders.cancel` |

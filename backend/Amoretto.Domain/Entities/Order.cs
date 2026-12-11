@@ -47,6 +47,8 @@ public class Order : Entity, IAuditable
 
     public IReadOnlyCollection<OrderItem> Items => _items;
 
+    public bool IsClosed => Status is OrderStatus.Completed or OrderStatus.Cancelled;
+
     private Order() { }
 
     public Order(string orderCode, Guid consumerId, string recipientName, string recipientPhone,
@@ -76,6 +78,54 @@ public class Order : Entity, IAuditable
 
         _items.Add(new OrderItem(pastry, quantity, cakeMessage));
         RecalculateTotals();
+    }
+
+    public void UpdateDetails(string recipientName, string recipientPhone, string deliveryAddress, string? district,
+        DateOnly deliveryDate, string? deliveryTimeSlot, string? note, PaymentMethod paymentMethod, Guid? handledByUserId)
+    {
+        EnsureEditable();
+        RecipientName = recipientName.Trim();
+        RecipientPhone = recipientPhone.Trim();
+        DeliveryAddress = deliveryAddress.Trim();
+        District = district;
+        DeliveryDate = deliveryDate;
+        DeliveryTimeSlot = deliveryTimeSlot;
+        Note = note;
+        PaymentMethod = paymentMethod;
+        HandledByUserId = handledByUserId ?? HandledByUserId;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ReplaceItems(IReadOnlyList<(Pastry Pastry, int Quantity, string? CakeMessage)> items)
+    {
+        EnsureEditable();
+        if (items.Count == 0) throw new DomainException("Add at least one item.");
+
+        var previousPrices = _items.GroupBy(i => i.PastryId).ToDictionary(g => g.Key, g => g.First().UnitPrice);
+        var next = new List<OrderItem>();
+        foreach (var (pastry, quantity, cakeMessage) in items)
+        {
+            if (quantity <= 0) throw new DomainException("Quantity must be at least 1.");
+            if (previousPrices.TryGetValue(pastry.Id, out var price))
+            {
+                next.Add(new OrderItem(pastry, quantity, cakeMessage, price));
+            }
+            else
+            {
+                if (!pastry.IsAvailable) throw new DomainException($"'{pastry.Name}' is not available right now.");
+                next.Add(new OrderItem(pastry, quantity, cakeMessage));
+            }
+        }
+
+        _items.Clear();
+        _items.AddRange(next);
+        RecalculateTotals();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    private void EnsureEditable()
+    {
+        if (IsClosed) throw new DomainException("Completed or cancelled orders can't be edited.");
     }
 
     public void AssignHandler(Guid userId)
@@ -143,13 +193,13 @@ public class OrderItem : Entity
 
     private OrderItem() { }
 
-    internal OrderItem(Pastry pastry, int quantity, string? cakeMessage)
+    internal OrderItem(Pastry pastry, int quantity, string? cakeMessage, decimal? unitPrice = null)
     {
         PastryId = pastry.Id;
         PastryName = pastry.Name;
-        UnitPrice = pastry.Price;
+        UnitPrice = unitPrice ?? pastry.Price;
         Quantity = quantity;
-        LineTotal = pastry.Price * quantity;
+        LineTotal = UnitPrice * quantity;
         CakeMessage = string.IsNullOrWhiteSpace(cakeMessage) ? null : cakeMessage.Trim();
     }
 }

@@ -8,8 +8,8 @@
   >
     <header class="modal__header">
       <div>
-        <span class="eyebrow">New pastry</span>
-        <h2 id="pastry-form-title">Add to the menu</h2>
+        <span class="eyebrow">{{ editing() ? 'Edit pastry' : 'New pastry' }}</span>
+        <h2 id="pastry-form-title">{{ editing() ? pastry()!.name : 'Add to the menu' }}</h2>
       </div>
       <button type="button" class="modal__close" (click)="closed.emit()" aria-label="Close">×</button>
     </header>
@@ -134,7 +134,7 @@
       <footer class="modal__footer">
         <button type="button" class="btn btn--ghost" (click)="closed.emit()" [disabled]="saving()">Cancel</button>
         <button type="submit" class="btn btn--forest" [disabled]="saving()">
-          {{ uploading() ? 'Uploading photo…' : saving() ? 'Saving…' : 'Save' }}
+          {{ uploading() ? 'Uploading photo…' : saving() ? 'Saving…' : editing() ? 'Save changes' : 'Save' }}
         </button>
       </footer>
     </form>
