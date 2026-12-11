@@ -27,6 +27,8 @@ export class AdminPastries implements OnInit {
   protected readonly highlightId = signal<string | number | null>(null);
 
   protected readonly canCreate = computed(() => this.auth.user()?.permissions.includes('pastries.create') ?? false);
+  protected readonly canUpdate = computed(() => this.auth.user()?.permissions.includes('pastries.update') ?? false);
+  protected readonly editing = signal<Pastry | null>(null);
   protected readonly canDelete = computed(() => this.auth.user()?.permissions.includes('pastries.delete') ?? false);
 
   protected readonly selection = new RowSelection(() => this.pastries().map((p) => p.id));
@@ -63,12 +65,26 @@ export class AdminPastries implements OnInit {
     });
   }
 
-  onSaved(pastry: Pastry): void {
+  edit(pastry: Pastry): void {
+    this.editing.set(pastry);
+  }
+
+  closeForm(): void {
     this.formOpen.set(false);
-    this.pastries.update((list) => [pastry, ...list.filter((p) => p.id !== pastry.id)]);
+    this.editing.set(null);
+  }
+
+  onSaved(pastry: Pastry): void {
+    const wasEditing = this.editing() !== null;
+    this.closeForm();
+    if (wasEditing) {
+      this.pastries.update((list) => list.map((p) => (p.id === pastry.id ? pastry : p)));
+    } else {
+      this.pastries.update((list) => [pastry, ...list.filter((p) => p.id !== pastry.id)]);
+    }
     this.highlightId.set(pastry.id);
     setTimeout(() => this.highlightId.set(null), 2500);
-    this.toast.success('Pastry has been created successfully');
+    this.toast.success(wasEditing ? 'Pastry has been updated successfully' : 'Pastry has been created successfully');
   }
 
   askDelete(ids: RowId[]): void {

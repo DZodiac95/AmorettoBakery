@@ -29,6 +29,8 @@ export class AdminOrders implements OnInit {
   protected readonly highlightId = signal<string | null>(null);
 
   protected readonly canCreate = computed(() => this.auth.user()?.permissions.includes('orders.create') ?? false);
+  protected readonly canUpdate = computed(() => this.auth.user()?.permissions.includes('orders.update') ?? false);
+  protected readonly editingId = signal<string | null>(null);
   protected readonly canDelete = computed(() => this.auth.user()?.permissions.includes('orders.delete') ?? false);
 
   protected readonly selection = new RowSelection(() => this.orders().map((o) => o.id));
@@ -68,12 +70,26 @@ export class AdminOrders implements OnInit {
     });
   }
 
-  onSaved(order: OrderSummary): void {
+  edit(order: OrderSummary): void {
+    this.editingId.set(order.id);
+  }
+
+  closeForm(): void {
     this.formOpen.set(false);
-    this.orders.update((list) => [order, ...list.filter((o) => o.id !== order.id)]);
+    this.editingId.set(null);
+  }
+
+  onSaved(order: OrderSummary): void {
+    const wasEditing = this.editingId() !== null;
+    this.closeForm();
+    if (wasEditing) {
+      this.orders.update((list) => list.map((o) => (o.id === order.id ? order : o)));
+    } else {
+      this.orders.update((list) => [order, ...list.filter((o) => o.id !== order.id)]);
+    }
     this.highlightId.set(order.id);
     setTimeout(() => this.highlightId.set(null), 2500);
-    this.toast.success('Order has been created successfully');
+    this.toast.success(wasEditing ? 'Order has been updated successfully' : 'Order has been created successfully');
   }
 
   askDelete(ids: RowId[]): void {

@@ -25,6 +25,7 @@ public interface IOrderService
     Task<OrderDto> ChangeStatusAsync(Guid orderId, OrderStatus status, Guid byUserId, CancellationToken ct = default);
     Task<OrderDto> ChangePaymentStatusAsync(Guid orderId, PaymentStatus status, Guid byUserId, CancellationToken ct = default);
     Task<OrderDto> CancelAsync(Guid orderId, CancelOrderRequest request, Guid byUserId, CancellationToken ct = default);
+    Task<OrderDto> UpdateAsync(Guid orderId, UpdateOrderRequest request, Guid byUserId, CancellationToken ct = default);
     Task DeleteAsync(Guid orderId, CancellationToken ct = default);
 }
 
@@ -139,6 +140,32 @@ public class OrderService(
         order.SetPaymentStatus(status, byUserId);
         await unitOfWork.SaveChangesAsync(ct);
         return order.ToDto();
+    }
+
+    public async Task<OrderDto> UpdateAsync(Guid orderId, UpdateOrderRequest request, Guid byUserId, CancellationToken ct = default)
+    {
+        var details = request.ToPlaceRequest();
+        await placeValidator.ValidateAndThrowAsync(details, ct);
+        var order = await LoadAsync(orderId, ct);
+
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, GetTimeZone());
+        if (request.DeliveryDate < DateOnly.FromDateTime(nowLocal) && request.DeliveryDate != order.DeliveryDate)
+            throw new DomainException("Delivery date can't be in the past.");
+
+        var ids = request.Items.Select(i => i.PastryId).Distinct().ToList();
+        var found = (await pastries.GetByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
+        var missing = ids.Where(id => !found.ContainsKey(id)).ToList();
+        if (missing.Count > 0) throw new NotFoundException("Pastry", string.Join(", ", missing));
+
+        order.UpdateDetails(request.RecipientName, request.RecipientPhone, request.DeliveryAddress, request.District,
+            request.DeliveryDate, request.DeliveryTimeSlot, request.Note, request.PaymentMethod, byUserId);
+        order.ReplaceItems(request.Items.Select(i => (found[i.PastryId], i.Quantity, i.CakeMessage)).ToList());
+        order.SetPaymentStatus(request.PaymentStatus, byUserId);
+        if (request.Status == OrderStatus.Cancelled) order.Cancel(null, byUserId);
+        else order.ChangeStatus(request.Status, byUserId);
+
+        await unitOfWork.SaveChangesAsync(ct);
+        return (await orders.GetWithItemsAsync(order.Id, ct))!.ToDto();
     }
 
     public async Task DeleteAsync(Guid orderId, CancellationToken ct = default)

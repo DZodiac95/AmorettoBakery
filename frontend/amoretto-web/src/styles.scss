@@ -494,6 +494,29 @@ h3 {
   }
 }
 
+.row-action {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--sage-soft);
+    color: var(--forest);
+  }
+}
+
+.data-table .actions {
+  white-space: nowrap;
+}
+
 .row-delete {
   display: inline-grid;
   place-items: center;

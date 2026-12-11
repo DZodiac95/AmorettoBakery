@@ -30,6 +30,11 @@ public class AdminOrdersController(IOrderService orders) : ControllerBase
     public async Task<ActionResult<OrderDto>> Get(Guid id, CancellationToken ct) =>
         Ok(await orders.GetAsync(id, ct));
 
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = PermissionCodes.OrdersUpdate)]
+    public async Task<ActionResult<OrderDto>> Update(Guid id, UpdateOrderRequest request, CancellationToken ct) =>
+        Ok(await orders.UpdateAsync(id, request, User.GetAccountId(), ct));
+
     [HttpPatch("{id:guid}/status")]
     [Authorize(Policy = PermissionCodes.OrdersUpdate)]
     public async Task<ActionResult<OrderDto>> ChangeStatus(Guid id, UpdateOrderStatusRequest request, CancellationToken ct) =>

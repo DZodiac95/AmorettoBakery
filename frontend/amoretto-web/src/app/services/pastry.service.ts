@@ -27,6 +27,10 @@ export class PastryService {
     return this.http.post<{ url: string }>(`${this.baseUrl}/pastries/images`, body).pipe(map((r) => r.url));
   }
 
+  updatePastry(id: string | number, pastry: NewPastry): Observable<Pastry> {
+    return this.http.put<Pastry>(`${this.baseUrl}/pastries/${id}`, pastry);
+  }
+
   deletePastry(id: string | number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/pastries/${id}`);
   }

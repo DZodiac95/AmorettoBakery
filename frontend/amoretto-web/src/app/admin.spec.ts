@@ -17,7 +17,7 @@ const staffUser = {
   fullName: 'Test Staff',
   email: null,
   roles: ['Staff'],
-  permissions: ['orders.view', 'orders.create', 'orders.delete', 'pastries.view', 'pastries.create', 'pastries.delete'],
+  permissions: ['orders.view', 'orders.create', 'orders.update', 'orders.delete', 'pastries.view', 'pastries.create', 'pastries.update', 'pastries.delete'],
 };
 
 const orders = [
@@ -272,6 +272,153 @@ describe('Admin', () => {
     expect(el.querySelector('[role="alertdialog"]')).toBeNull();
     expect(el.querySelector('.selection-bar')).toBeNull();
     expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toContain('2 orders have been deleted');
+  });
+
+  it('edits a pastry from its row', async () => {
+    await signIn();
+    const fixture = TestBed.createComponent(AdminPastries);
+    fixture.detectChanges();
+    http.match(`${environment.apiUrl}/admin/auth/me`).forEach((r) => r.flush(staffUser));
+    const lemon = { id: 'p1', name: 'Lemon Mint Cake', slug: 'lemon-mint-cake', description: 'Fresh', price: 390000, imageUrl: 'images/products/lemon-mint-cake.jpg', isFeatured: true, isAvailable: true, categoryId: 'c1', categoryName: 'Cakes' };
+    http.expectOne(`${environment.apiUrl}/pastries?includeUnavailable=true`).flush([lemon]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    (el.querySelector('tbody tr button[title="Edit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/categories`).flush([{ id: 'c1', name: 'Cakes', slug: 'cakes' }]);
+    fixture.detectChanges();
+    expect(el.querySelector('#pastry-form-title')?.textContent).toContain('Lemon Mint Cake');
+    expect((el.querySelector('[formcontrolname="price"]') as HTMLInputElement).value).toBe('390000');
+    expect((el.querySelector('[formcontrolname="imageUrl"]') as HTMLInputElement).value).toBe('images/products/lemon-mint-cake.jpg');
+
+    const price = el.querySelector('[formcontrolname="price"]') as HTMLInputElement;
+    price.value = '410000';
+    price.dispatchEvent(new Event('input'));
+    (el.querySelector('[formcontrolname="isFeatured"]') as HTMLInputElement).click();
+    (el.querySelector('.modal__footer button[type="submit"]') as HTMLButtonElement).click();
+
+    const put = http.expectOne({ method: 'PUT', url: `${environment.apiUrl}/pastries/p1` });
+    expect(put.request.body).toEqual({
+      name: 'Lemon Mint Cake',
+      categoryId: 'c1',
+      price: 410000,
+      description: 'Fresh',
+      imageUrl: 'images/products/lemon-mint-cake.jpg',
+      isFeatured: false,
+      isAvailable: true,
+    });
+    put.flush({ ...lemon, price: 410000, isFeatured: false });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    expect(el.querySelector('tbody tr')?.textContent).toContain('410.000');
+    expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toContain('Pastry has been updated successfully');
+  });
+
+  it('edits an order, including its items, status and payment', async () => {
+    await signIn();
+    const fixture = TestBed.createComponent(AdminOrders);
+    fixture.detectChanges();
+    http.match(`${environment.apiUrl}/admin/auth/me`).forEach((r) => r.flush(staffUser));
+    http.expectOne(`${environment.apiUrl}/admin/orders?pageSize=100`).flush({ items: orders, total: 2, page: 1, pageSize: 100 });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    (el.querySelector('tbody tr button[title="Edit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/pastries`).flush([
+      { id: 'p1', name: 'Lemon Mint Cake', slug: 'lemon-mint-cake', description: null, price: 400000, imageUrl: null, isFeatured: true, isAvailable: true, categoryId: 'c1', categoryName: 'Cakes' },
+    ]);
+    const detail = {
+      id: 'o1', orderCode: 'AMR-000001', status: 'Pending', paymentStatus: 'Unpaid', paymentMethod: 'BankTransfer',
+      recipientName: 'Nguyen Van An', recipientPhone: '0900000001', deliveryAddress: '1 Hang Bac', district: 'Hoan Kiem',
+      deliveryDate: '2026-12-11', deliveryTimeSlot: '14:00-16:00', note: null,
+      subtotal: 710000, deliveryFee: 30000, discountAmount: 0, totalAmount: 740000, createdAt: '2026-12-10T08:00:00Z',
+      items: [
+        { id: 'i1', pastryId: 'p1', pastryName: 'Lemon Mint Cake', unitPrice: 390000, quantity: 1, lineTotal: 390000, cakeMessage: null },
+        { id: 'i2', pastryId: 'p9', pastryName: 'Old Tart', unitPrice: 320000, quantity: 1, lineTotal: 320000, cakeMessage: 'Hi' },
+      ],
+    };
+    http.expectOne(`${environment.apiUrl}/admin/orders/o1`).flush(detail);
+    fixture.detectChanges();
+
+    expect(el.querySelector('#order-form-title')?.textContent).toContain('AMR-000001');
+    expect((el.querySelector('[formcontrolname="recipientName"]') as HTMLInputElement).value).toBe('Nguyen Van An');
+    expect(el.querySelectorAll('.item').length).toBe(2);
+    expect(el.textContent).toContain('Old Tart (no longer on the menu)');
+    expect(el.querySelector('.summary__total')?.textContent).toContain('740.000');
+    const statusOptions = [...el.querySelectorAll('select[aria-label="Order status"] option')].map((o) => o.textContent?.trim());
+    expect(statusOptions).toEqual(['Pending', 'Confirmed', 'Cancelled']);
+
+    const qty = el.querySelector('.item [formcontrolname="quantity"]') as HTMLInputElement;
+    qty.value = '2';
+    qty.dispatchEvent(new Event('input'));
+    const choose = (label: string, value: string) => {
+      const select = el.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    choose('Order status', 'Confirmed');
+    choose('Payment status', 'Paid');
+    fixture.detectChanges();
+    expect(el.querySelector('.summary__total')?.textContent).toContain('1.130.000');
+
+    (el.querySelector('.modal__footer button[type="submit"]') as HTMLButtonElement).click();
+    const put = http.expectOne({ method: 'PUT', url: `${environment.apiUrl}/admin/orders/o1` });
+    expect(put.request.body.status).toBe('Confirmed');
+    expect(put.request.body.paymentStatus).toBe('Paid');
+    expect(put.request.body.items).toEqual([
+      { pastryId: 'p1', quantity: 2, cakeMessage: null },
+      { pastryId: 'p9', quantity: 1, cakeMessage: 'Hi' },
+    ]);
+    put.flush({ ...detail, status: 'Confirmed', paymentStatus: 'Paid', totalAmount: 1130000 });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelector('tbody tr')?.textContent).toContain('Confirmed');
+    expect(el.querySelector('tbody tr')?.textContent).toContain('1.130.000');
+    expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toContain('Order has been updated successfully');
+  });
+
+  it('only changes the payment status of a completed order', async () => {
+    await signIn();
+    const fixture = TestBed.createComponent(AdminOrders);
+    fixture.detectChanges();
+    http.match(`${environment.apiUrl}/admin/auth/me`).forEach((r) => r.flush(staffUser));
+    http.expectOne(`${environment.apiUrl}/admin/orders?pageSize=100`).flush({ items: orders, total: 2, page: 1, pageSize: 100 });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('tbody tr button[title="Edit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/pastries`).flush([]);
+    const detail = {
+      id: 'o1', orderCode: 'AMR-000001', status: 'Completed', paymentStatus: 'Unpaid', paymentMethod: 'Cash',
+      recipientName: 'Nguyen Van An', recipientPhone: '0900000001', deliveryAddress: '1 Hang Bac', district: null,
+      deliveryDate: '2026-12-01', deliveryTimeSlot: null, note: null,
+      subtotal: 390000, deliveryFee: 30000, discountAmount: 0, totalAmount: 420000, createdAt: '2026-11-30T08:00:00Z',
+      items: [{ id: 'i1', pastryId: 'p1', pastryName: 'Lemon Mint Cake', unitPrice: 390000, quantity: 1, lineTotal: 390000, cakeMessage: null }],
+    };
+    http.expectOne(`${environment.apiUrl}/admin/orders/o1`).flush(detail);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.closed-note')?.textContent).toContain('completed');
+    expect(el.querySelector('.summary__total')?.textContent).toContain('420.000');
+    expect(el.querySelector('.item__total')?.textContent).toContain('390.000');
+    expect((el.querySelector('[formcontrolname="recipientName"]') as HTMLInputElement).disabled).toBe(true);
+    expect((el.querySelector('select[aria-label="Order status"]') as HTMLSelectElement).disabled).toBe(true);
+    const payment = el.querySelector('select[aria-label="Payment status"]') as HTMLSelectElement;
+    payment.value = 'Paid';
+    payment.dispatchEvent(new Event('change'));
+    (el.querySelector('.modal__footer button[type="submit"]') as HTMLButtonElement).click();
+
+    const patch = http.expectOne({ method: 'PATCH', url: `${environment.apiUrl}/admin/orders/o1/payment-status` });
+    expect(patch.request.body).toEqual({ paymentStatus: 'Paid' });
+    http.expectNone({ method: 'PUT', url: `${environment.apiUrl}/admin/orders/o1` });
+    patch.flush({ ...detail, paymentStatus: 'Paid' });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('lists orders and creates a new one with a success toast', async () => {

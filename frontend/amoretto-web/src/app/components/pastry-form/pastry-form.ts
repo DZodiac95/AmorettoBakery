@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Observable, of, switchMap } from 'rxjs';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -28,6 +28,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export class PastryForm implements OnInit, OnDestroy {
   private readonly pastries = inject(PastryService);
 
+  readonly pastry = input<Pastry | null>(null);
   readonly saved = output<Pastry>();
   readonly closed = output<void>();
 
@@ -65,7 +66,21 @@ export class PastryForm implements OnInit, OnDestroy {
     };
   });
 
+  protected readonly editing = computed(() => this.pastry() !== null);
+
   ngOnInit(): void {
+    const pastry = this.pastry();
+    if (pastry) {
+      this.form.setValue({
+        name: pastry.name,
+        categoryId: String(pastry.categoryId),
+        price: pastry.price,
+        description: pastry.description ?? '',
+        imageUrl: pastry.imageUrl ?? '',
+        isFeatured: pastry.isFeatured,
+        isAvailable: pastry.isAvailable,
+      });
+    }
     setTimeout(() => this.firstField()?.nativeElement.focus());
     this.form.controls.imageUrl.valueChanges.subscribe(() => this.previewFailed.set(false));
   }
@@ -141,7 +156,7 @@ export class PastryForm implements OnInit, OnDestroy {
       .pipe(
         switchMap((imageUrl) => {
           this.uploading.set(false);
-          return this.pastries.createPastry({
+          const body = {
             name: v.name.trim(),
             categoryId: v.categoryId,
             price: Number(v.price),
@@ -149,7 +164,9 @@ export class PastryForm implements OnInit, OnDestroy {
             imageUrl,
             isFeatured: v.isFeatured,
             isAvailable: v.isAvailable,
-          });
+          };
+          const existing = this.pastry();
+          return existing ? this.pastries.updatePastry(existing.id, body) : this.pastries.createPastry(body);
         }),
       )
       .subscribe({

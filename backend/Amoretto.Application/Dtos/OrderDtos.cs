@@ -15,6 +15,23 @@ public record PlaceOrderRequest(
     PaymentMethod PaymentMethod,
     IReadOnlyList<OrderItemRequest> Items);
 
+public record UpdateOrderRequest(
+    string RecipientName,
+    string RecipientPhone,
+    string DeliveryAddress,
+    string? District,
+    DateOnly DeliveryDate,
+    string? DeliveryTimeSlot,
+    string? Note,
+    PaymentMethod PaymentMethod,
+    IReadOnlyList<OrderItemRequest> Items,
+    OrderStatus Status,
+    PaymentStatus PaymentStatus)
+{
+    public PlaceOrderRequest ToPlaceRequest() =>
+        new(RecipientName, RecipientPhone, DeliveryAddress, District, DeliveryDate, DeliveryTimeSlot, Note, PaymentMethod, Items);
+}
+
 public record OrderItemDto(Guid Id, Guid PastryId, string PastryName, decimal UnitPrice, int Quantity, decimal LineTotal, string? CakeMessage);
 
 public record OrderDto(
