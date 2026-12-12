@@ -55,6 +55,12 @@
   margin-left: -1rem;
 }
 
+.header__greeting {
+  color: var(--cream);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .header__toggle {
   display: none;
   background: none;

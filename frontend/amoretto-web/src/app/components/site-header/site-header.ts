@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
+import { CustomerAuthService } from '../../services/customer-auth.service';
 
 interface NavLink {
   label: string;
@@ -19,11 +20,12 @@ interface NavLink {
 export class SiteHeader {
   private readonly router = inject(Router);
   protected readonly auth = inject(AuthService);
+  protected readonly customers = inject(CustomerAuthService);
 
   protected readonly solidRoute = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
-      map(() => /^\/(login|admin)/.test(this.router.url)),
+      map(() => /^\/(login|signup|admin)/.test(this.router.url)),
     ),
     { initialValue: false },
   );
@@ -53,6 +55,7 @@ export class SiteHeader {
   logout(): void {
     this.closeMenu();
     this.auth.logout();
+    this.customers.logout();
     this.router.navigateByUrl('/');
   }
 }

@@ -34,6 +34,10 @@
         <a routerLink="/admin/orders" routerLinkActive="is-active" (click)="closeMenu()">Orders</a>
         <a routerLink="/admin/pastries" routerLinkActive="is-active" (click)="closeMenu()">Pastries</a>
         <button type="button" class="btn btn--outline-cream header__login" (click)="logout()">Log out</button>
+      } @else if (customers.customer(); as customer) {
+        <a [routerLink]="[]" fragment="visit" class="btn btn--cream header__cta" (click)="closeMenu()">Order a cake</a>
+        <span class="header__greeting">Hi, {{ customer.fullName }}</span>
+        <button type="button" class="btn btn--outline-cream header__login" (click)="logout()">Log out</button>
       } @else {
         <a [routerLink]="[]" fragment="visit" class="btn btn--cream header__cta" (click)="closeMenu()">Order a cake</a>
         <a routerLink="/login" class="btn btn--outline-cream header__login" (click)="closeMenu()">Log in</a>

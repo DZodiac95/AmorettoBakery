@@ -1,0 +1,36 @@
+.signup__card {
+  width: min(100%, 520px);
+}
+
+.signup__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.signup__optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.signup__hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.signup__signin {
+  margin: 1.5rem 0 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+
+  a {
+    color: var(--forest);
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 520px) {
+  .signup__row {
+    grid-template-columns: 1fr;
+  }
+}

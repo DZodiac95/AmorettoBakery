@@ -15,6 +15,11 @@ export const routes: Routes = [
     title: 'Sign in | The Amoretto Bakery',
   },
   {
+    path: 'signup',
+    loadComponent: () => import('./pages/signup/signup').then((m) => m.Signup),
+    title: 'Sign up | The Amoretto Bakery',
+  },
+  {
     path: 'admin',
     canActivate: [authGuard],
     children: [
