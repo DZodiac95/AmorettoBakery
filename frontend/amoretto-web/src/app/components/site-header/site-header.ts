@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -19,6 +19,7 @@ interface NavLink {
 })
 export class SiteHeader {
   private readonly router = inject(Router);
+  private readonly host = inject(ElementRef<HTMLElement>);
   protected readonly auth = inject(AuthService);
   protected readonly customers = inject(CustomerAuthService);
 
@@ -32,6 +33,7 @@ export class SiteHeader {
 
   protected readonly scrolled = signal(false);
   protected readonly menuOpen = signal(false);
+  protected readonly accountOpen = signal(false);
 
   protected readonly links: NavLink[] = [
     { label: 'Menu', route: '/', fragment: 'menu' },
@@ -44,12 +46,30 @@ export class SiteHeader {
     this.scrolled.set(window.scrollY > 24);
   }
 
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const account = (this.host.nativeElement as HTMLElement).querySelector('.header__account');
+    if (this.accountOpen() && account && !account.contains(event.target as Node)) {
+      this.accountOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.accountOpen.set(false);
+  }
+
+  toggleAccount(): void {
+    this.accountOpen.update((open) => !open);
+  }
+
   toggleMenu(): void {
     this.menuOpen.update((open) => !open);
   }
 
   closeMenu(): void {
     this.menuOpen.set(false);
+    this.accountOpen.set(false);
   }
 
   logout(): void {

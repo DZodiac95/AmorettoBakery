@@ -6,6 +6,7 @@ import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { Login } from './pages/login/login';
 import { Signup } from './pages/signup/signup';
+import { SiteHeader } from './components/site-header/site-header';
 import { AuthService } from './services/auth.service';
 import { CustomerAuthService } from './services/customer-auth.service';
 import { ToastService } from './services/toast.service';
@@ -136,5 +137,34 @@ describe('Customer accounts', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('This username is already taken.');
     expect(TestBed.inject(CustomerAuthService).isLoggedIn()).toBe(false);
+  });
+  it('shows an avatar for a signed-in customer that opens a popup with the greeting and Log out', () => {
+    sessionStorage.setItem('amoretto.customer-session', JSON.stringify(session()));
+    const customers = TestBed.inject(CustomerAuthService);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SiteHeader);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Hi, Mai Tran');
+    expect(el.querySelector('.header__login')).toBeNull();
+
+    const avatar = el.querySelector('.header__avatar') as HTMLButtonElement;
+    avatar.click();
+    fixture.detectChanges();
+    const lines = el.querySelectorAll('.header__popup > *');
+    expect(lines.length).toBe(2);
+    expect(lines[0].textContent?.trim()).toBe('Hi, Mai Tran');
+    expect(lines[1].textContent?.trim()).toBe('Log out');
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.header__popup')).toBeNull();
+
+    avatar.click();
+    fixture.detectChanges();
+    (el.querySelector('.header__popup-logout') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(customers.isLoggedIn()).toBe(false);
+    expect(el.querySelector('.header__avatar')).toBeNull();
   });
 });
