@@ -1,0 +1,174 @@
+<section class="order">
+  <div class="container order__inner">
+    @if (placed(); as done) {
+      <div class="order__card order__done" role="status">
+        <span class="eyebrow">Thank you!</span>
+        <h1>Your order is in</h1>
+        <p class="order__lead">
+          Order <strong>{{ done.orderCode }}</strong> for {{ done.totalAmount | vnd }} has been placed. We'll call
+          {{ done.recipientPhone }} to confirm it before we start baking.
+        </p>
+        <ul class="order__done-items">
+          @for (item of done.items; track item.id) {
+            <li>
+              <span>{{ item.quantity }} × {{ item.pastryName }}</span><strong>{{ item.lineTotal | vnd }}</strong>
+            </li>
+          }
+        </ul>
+        <p class="order__done-when">Delivery on {{ done.deliveryDate | date: 'EEEE, d MMMM y' }}{{ done.deliveryTimeSlot ? ', ' + done.deliveryTimeSlot : '' }}</p>
+        <div class="order__actions">
+          <a routerLink="/" class="btn btn--ghost">Back to home</a>
+          <button type="button" class="btn btn--forest" (click)="orderAgain()">Place another order</button>
+        </div>
+      </div>
+    } @else if (!showForm()) {
+      <div class="order__card order__choice">
+        <span class="eyebrow">Order online</span>
+        <h1>How would you like to order?</h1>
+        <p class="order__lead">
+          With an account, your name and phone number are filled in for you every time. You can also order as a guest
+          and type them in yourself.
+        </p>
+        <div class="order__choices">
+          <a routerLink="/signup" [queryParams]="{ returnUrl: returnUrl() }" class="btn btn--forest">Create an account</a>
+          <a routerLink="/login" [queryParams]="{ returnUrl: returnUrl() }" class="btn btn--ghost">I already have an account</a>
+          <button type="button" class="order__guest" (click)="continueAsGuest()">No thanks, continue as a guest</button>
+        </div>
+      </div>
+    } @else {
+      <form class="order__card order__form" [formGroup]="form" (ngSubmit)="place()" novalidate>
+        <header class="order__header">
+          <span class="eyebrow">Order online</span>
+          <h1>Place your order</h1>
+          @if (customers.customer(); as customer) {
+            <p class="order__lead">
+              Signed in as <strong>{{ customer.fullName }}</strong>. We've filled in your name and phone number. Change them if
+              you're ordering for someone else.
+            </p>
+          } @else {
+            <p class="order__lead">You're ordering as a guest. Please fill in your details below.</p>
+          }
+        </header>
+
+        <fieldset>
+          <legend>Your pastries</legend>
+          @if (pastriesError()) {
+            <p class="save-error">We couldn't load the menu. Please refresh the page to try again.</p>
+          }
+          <div formArrayName="items" class="items">
+            @for (item of items.controls; track item; let i = $index) {
+              <div class="item" [formGroupName]="i">
+                <label class="field item__pastry">
+                  <span class="field__label">Pastry *</span>
+                  <select formControlName="pastryId">
+                    <option value="" disabled>{{ pastries() ? 'Choose a pastry' : 'Loading the menu…' }}</option>
+                    @for (option of options(); track option.id) {
+                      <option [value]="option.id">{{ option.name }} · {{ option.price | vnd }}</option>
+                    }
+                  </select>
+                  @if (item.get('pastryId')?.touched && item.get('pastryId')?.invalid) {
+                    <span class="field__error">Choose a pastry or remove this row.</span>
+                  }
+                </label>
+                <label class="field item__qty">
+                  <span class="field__label">Qty *</span>
+                  <input type="number" min="1" max="50" formControlName="quantity" />
+                </label>
+                <label class="field item__message">
+                  <span class="field__label">Cake message</span>
+                  <input type="text" formControlName="cakeMessage" placeholder="Happy birthday!" />
+                </label>
+                <span class="item__total">{{ priceOf(item.getRawValue().pastryId) * (item.getRawValue().quantity || 0) | vnd }}</span>
+                <button type="button" class="item__remove" (click)="removeItem(i)" [disabled]="items.length === 1" aria-label="Remove item">
+                  ×
+                </button>
+              </div>
+            }
+          </div>
+          <button type="button" class="btn btn--ghost add-item" (click)="addItem()">+ Add another pastry</button>
+          <p class="order__hint">Cakes with a message need at least 24 hours' notice.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Your details</legend>
+          <div class="grid grid--2">
+            <label class="field">
+              <span class="field__label">Name *</span>
+              <input type="text" formControlName="recipientName" autocomplete="name" />
+              @if (form.controls.recipientName.touched && form.controls.recipientName.invalid) {
+                <span class="field__error">Enter your name.</span>
+              }
+            </label>
+            <label class="field">
+              <span class="field__label">Phone number *</span>
+              <input type="tel" formControlName="recipientPhone" placeholder="09xx xxx xxx" autocomplete="tel" />
+              @if (form.controls.recipientPhone.touched && form.controls.recipientPhone.invalid) {
+                <span class="field__error">Enter a valid phone number.</span>
+              }
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Delivery</legend>
+          <div class="grid grid--3-1">
+            <label class="field">
+              <span class="field__label">Address *</span>
+              <input type="text" formControlName="deliveryAddress" autocomplete="street-address" />
+              @if (form.controls.deliveryAddress.touched && form.controls.deliveryAddress.invalid) {
+                <span class="field__error">Enter the delivery address.</span>
+              }
+            </label>
+            <label class="field">
+              <span class="field__label">District</span>
+              <input type="text" formControlName="district" />
+            </label>
+          </div>
+          <div class="grid grid--3">
+            <label class="field">
+              <span class="field__label">Delivery date *</span>
+              <input type="date" formControlName="deliveryDate" [min]="minDate" />
+            </label>
+            <label class="field">
+              <span class="field__label">Time</span>
+              <select formControlName="deliveryTimeSlot">
+                <option value="">Any time</option>
+                @for (slot of timeSlots; track slot) {
+                  <option [value]="slot">{{ slot }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">Payment</span>
+              <select formControlName="paymentMethod">
+                @for (method of paymentMethods; track method.value) {
+                  <option [value]="method.value">{{ method.label }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">Note</span>
+            <textarea formControlName="note" rows="2" placeholder="Anything the baker or driver should know"></textarea>
+          </label>
+        </fieldset>
+
+        <div class="summary">
+          <div><span>Subtotal</span><strong>{{ subtotal() | vnd }}</strong></div>
+          <div><span>Delivery</span><strong>{{ deliveryFee | vnd }}</strong></div>
+          <div class="summary__total"><span>Total</span><strong>{{ total() | vnd }}</strong></div>
+        </div>
+
+        @if (error()) {
+          <p class="save-error" role="alert">{{ error() }}</p>
+        }
+
+        <div class="order__actions">
+          <button type="submit" class="btn btn--forest order__submit" [disabled]="placing()">
+            {{ placing() ? 'Placing your order…' : 'Place order' }}
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+</section>

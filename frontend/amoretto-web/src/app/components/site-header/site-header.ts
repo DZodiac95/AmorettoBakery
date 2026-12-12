@@ -26,7 +26,7 @@ export class SiteHeader {
   protected readonly solidRoute = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
-      map(() => /^\/(login|signup|admin)/.test(this.router.url)),
+      map(() => /^\/(login|signup|order|admin)/.test(this.router.url)),
     ),
     { initialValue: false },
   );

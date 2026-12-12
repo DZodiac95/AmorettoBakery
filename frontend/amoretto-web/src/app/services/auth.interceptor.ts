@@ -11,12 +11,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = auth.token();
   const isApi = req.url.startsWith(environment.apiUrl);
   const isLogin = req.url.endsWith('/auth/login') || req.url.endsWith('/auth/register');
+  const hasOwnAuth = req.headers.has('Authorization');
 
-  const request = isApi && token && !isLogin ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
+  const request = isApi && token && !isLogin && !hasOwnAuth ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
   return next(request).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse && err.status === 401 && isApi && !isLogin) {
+      if (err instanceof HttpErrorResponse && err.status === 401 && isApi && !isLogin && !hasOwnAuth) {
         auth.logout();
         router.navigate(['/login'], { queryParams: { returnUrl: router.url } });
       }
