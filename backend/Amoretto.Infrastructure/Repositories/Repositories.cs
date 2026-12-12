@@ -95,6 +95,10 @@ internal class OrderRepository(AmorettoDbContext db) : Repository<Order>(db), IO
     public async Task<IReadOnlyList<Order>> ListForConsumerAsync(Guid consumerId, CancellationToken ct = default) =>
         await Db.Orders.AsNoTracking().Where(o => o.ConsumerId == consumerId).OrderByDescending(o => o.CreatedAt).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Order>> ListForConsumerWithItemsAsync(Guid consumerId, CancellationToken ct = default) =>
+        await Db.Orders.AsNoTracking().Include(o => o.Items)
+            .Where(o => o.ConsumerId == consumerId).OrderByDescending(o => o.CreatedAt).ToListAsync(ct);
+
     public async Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(OrderStatus? status, DateOnly? deliveryDate,
         int page, int pageSize, CancellationToken ct = default)
     {

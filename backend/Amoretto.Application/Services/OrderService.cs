@@ -16,6 +16,7 @@ public interface IOrderService
 {
     Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default);
     Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<OrderDto>> LookupAsync(OrderLookupRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default);
     Task<OrderDto> GetMineAsync(Guid consumerId, string orderCode, CancellationToken ct = default);
     Task<OrderDto> CancelMineAsync(Guid consumerId, string orderCode, CancelOrderRequest request, CancellationToken ct = default);
@@ -38,6 +39,7 @@ public class OrderService(
     IUnitOfWork unitOfWork,
     IValidator<PlaceOrderRequest> placeValidator,
     IValidator<OrderSearchQuery> searchValidator,
+    IValidator<OrderLookupRequest> lookupValidator,
     IOptions<OrderOptions> options) : IOrderService
 {
     private readonly OrderOptions _options = options.Value;
@@ -102,6 +104,15 @@ public class OrderService(
         orders.Add(order);
         await unitOfWork.SaveChangesAsync(ct);
         return (await orders.GetWithItemsAsync(order.Id, ct))!.ToDto();
+    }
+
+    public async Task<IReadOnlyList<OrderDto>> LookupAsync(OrderLookupRequest request, CancellationToken ct = default)
+    {
+        await lookupValidator.ValidateAndThrowAsync(request, ct);
+        var phone = new string(request.PhoneNumber.Where(c => char.IsDigit(c) || c == '+').ToArray());
+        var consumer = await consumers.GetByPhoneAsync(phone, ct);
+        if (consumer is null) return [];
+        return (await orders.ListForConsumerWithItemsAsync(consumer.Id, ct)).Select(o => o.ToDto()).ToList();
     }
 
     public async Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default) =>

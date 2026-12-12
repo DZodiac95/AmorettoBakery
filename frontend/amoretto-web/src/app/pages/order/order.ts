@@ -3,7 +3,7 @@ import { Component, OnInit, computed, effect, inject, input, signal } from '@ang
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { DELIVERY_FEE, NewOrder, OrderDetail, PAYMENT_METHODS, PaymentMethod, TIME_SLOTS } from '../../models/order';
 import { Pastry } from '../../models/pastry';
@@ -27,6 +27,7 @@ function today(): string {
 export class Order implements OnInit {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly shop = inject(ShopOrderService);
+  private readonly router = inject(Router);
   protected readonly customers = inject(CustomerAuthService);
 
   /** Pastry to start the order with, from `/order?pastry=<id>`. */
@@ -161,6 +162,14 @@ export class Order implements OnInit {
         );
       },
     });
+  }
+
+  /** Open the tracking page; a guest's phone goes along in navigation state, not in the URL. */
+  track(order: OrderDetail): void {
+    const state = this.customers.isLoggedIn()
+      ? {}
+      : { phoneNumber: this.form.getRawValue().recipientPhone.trim(), orderCode: order.orderCode };
+    this.router.navigateByUrl('/my-orders', { state });
   }
 
   orderAgain(): void {

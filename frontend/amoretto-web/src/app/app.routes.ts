@@ -25,6 +25,11 @@ export const routes: Routes = [
     title: 'Order online | The Amoretto Bakery',
   },
   {
+    path: 'my-orders',
+    loadComponent: () => import('./pages/my-orders/my-orders').then((m) => m.MyOrders),
+    title: 'My orders | The Amoretto Bakery',
+  },
+  {
     path: 'admin',
     canActivate: [authGuard],
     children: [

@@ -1,0 +1,130 @@
+<section class="track">
+  <div class="container track__inner">
+    <header class="track__header">
+      <span class="eyebrow">Track your order</span>
+      <h1>My orders</h1>
+      @if (customers.customer(); as customer) {
+        <p class="track__lead">Here are all orders on your account, {{ customer.fullName }}. Newest first.</p>
+      } @else if (!orders()) {
+        <p class="track__lead">Enter the phone number you ordered with to see your orders.</p>
+      }
+    </header>
+
+    @if (!customers.isLoggedIn() && !orders()) {
+      <form class="track__card track__lookup" [formGroup]="form" (ngSubmit)="lookup()" novalidate>
+        <label class="field">
+          <span class="field__label">Phone number</span>
+          <input type="tel" formControlName="phoneNumber" placeholder="09xx xxx xxx" autocomplete="tel" />
+          @if (form.controls.phoneNumber.touched && form.controls.phoneNumber.invalid) {
+            <span class="field__error">Enter a valid phone number.</span>
+          }
+        </label>
+        <button type="submit" class="btn btn--forest track__find" [disabled]="loading()">
+          {{ loading() ? 'Looking…' : 'Find my orders' }}
+        </button>
+        @if (error()) {
+          <p class="save-error" role="alert">{{ error() }}</p>
+        }
+        <p class="track__signin">
+          Have an account? <a routerLink="/login" [queryParams]="{ returnUrl: '/my-orders' }">Sign in</a> to see your orders
+          without typing anything.
+        </p>
+      </form>
+    } @else {
+      <div class="track__toolbar">
+        @if (!customers.isLoggedIn()) {
+          <button type="button" class="btn btn--ghost" (click)="searchAgain()">Use another phone number</button>
+        }
+        <button type="button" class="btn btn--ghost" (click)="refresh()" [disabled]="loading()">
+          {{ loading() ? 'Refreshing…' : 'Refresh status' }}
+        </button>
+      </div>
+
+      @if (error()) {
+        <p class="save-error" role="alert">{{ error() }}</p>
+      }
+
+      @if (orders(); as list) {
+        @if (list.length === 0) {
+          <div class="track__card track__empty">
+            <p>
+              {{ customers.isLoggedIn() ? "You haven't placed any orders yet." : "We couldn't find any orders for that phone number." }}
+            </p>
+            <a routerLink="/order" class="btn btn--forest">Order now</a>
+          </div>
+        }
+        <ul class="track__list">
+          @for (order of list; track order.summary.orderCode) {
+            @let o = order.summary;
+            <li class="track__card track__order" [class.track__order--cancelled]="o.status === 'Cancelled'">
+              <div class="track__top">
+                <div>
+                  <span class="track__code">{{ o.orderCode }}</span>
+                  <span class="track__meta">Placed {{ asUtc(o.createdAt) | date: 'd MMM y, HH:mm' }}</span>
+                </div>
+                <strong class="track__total">{{ o.totalAmount | vnd }}</strong>
+              </div>
+
+              @if (o.status === 'Cancelled') {
+                <p class="track__cancelled">Cancelled</p>
+              } @else {
+                <ol class="steps" [attr.aria-label]="'Status: ' + o.status">
+                  @for (step of steps; track step.status; let i = $index) {
+                    <li class="steps__step steps__step--{{ stepState(o, i) }}" [attr.aria-current]="stepState(o, i) === 'current' ? 'step' : null">
+                      <span class="steps__dot"></span>
+                      <span class="steps__label">{{ step.label }}</span>
+                    </li>
+                  }
+                </ol>
+              }
+              <p class="track__status">{{ statusText[o.status] }}</p>
+              <p class="track__meta">
+                Delivery {{ o.deliveryDate | date: 'EEEE, d MMMM y' }}{{ o.deliveryTimeSlot ? ', ' + o.deliveryTimeSlot : '' }}
+              </p>
+
+              <button type="button" class="track__toggle" (click)="toggle(order)" [attr.aria-expanded]="order.open">
+                {{ order.open ? 'Hide details' : 'Show details' }}
+              </button>
+
+              @if (order.open) {
+                @if (order.loading) {
+                  <p class="track__meta">Loading details…</p>
+                } @else if (order.detail; as d) {
+                  <div class="track__details">
+                    <ul class="track__items">
+                      @for (item of d.items; track item.id) {
+                        <li>
+                          <span>
+                            {{ item.quantity }} × {{ item.pastryName }}
+                            @if (item.cakeMessage) {
+                              <em>“{{ item.cakeMessage }}”</em>
+                            }
+                          </span>
+                          <strong>{{ item.lineTotal | vnd }}</strong>
+                        </li>
+                      }
+                      <li><span>Delivery</span><strong>{{ d.deliveryFee | vnd }}</strong></li>
+                      @if (d.discountAmount) {
+                        <li><span>Discount</span><strong>−{{ d.discountAmount | vnd }}</strong></li>
+                      }
+                    </ul>
+                    <dl class="track__info">
+                      <div><dt>Recipient</dt><dd>{{ d.recipientName }} · {{ d.recipientPhone }}</dd></div>
+                      <div><dt>Address</dt><dd>{{ d.deliveryAddress }}{{ d.district ? ', ' + d.district : '' }}</dd></div>
+                      <div><dt>Payment</dt><dd>{{ paymentLabel(d) }} · {{ d.paymentStatus }}</dd></div>
+                      @if (d.note) {
+                        <div><dt>Note</dt><dd>{{ d.note }}</dd></div>
+                      }
+                    </dl>
+                  </div>
+                }
+              }
+            </li>
+          }
+        </ul>
+      } @else if (loading()) {
+        <p class="track__lead">Loading your orders…</p>
+      }
+    }
+  </div>
+</section>

@@ -30,6 +30,9 @@
           <a [routerLink]="[]" [fragment]="link.fragment" (click)="closeMenu()">{{ link.label }}</a>
         }
       }
+      @if (!auth.isLoggedIn()) {
+        <a routerLink="/my-orders" routerLinkActive="is-active" (click)="closeMenu()">My orders</a>
+      }
       @if (auth.isLoggedIn()) {
         <a routerLink="/admin/orders" routerLinkActive="is-active" (click)="closeMenu()">Orders</a>
         <a routerLink="/admin/pastries" routerLinkActive="is-active" (click)="closeMenu()">Pastries</a>
