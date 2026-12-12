@@ -1,9 +1,9 @@
 <section class="login">
   <div class="login__card">
     <img class="login__logo" src="images/brand/logo-green.png" alt="The Amoretto" width="900" height="396" />
-    <span class="eyebrow">Back office</span>
+    <span class="eyebrow">Welcome back</span>
     <h1>Sign in</h1>
-    <p class="login__lead">For Amoretto staff, to manage orders and the menu.</p>
+    <p class="login__lead">Sign in to your Amoretto account.</p>
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <label class="field">
@@ -35,5 +35,10 @@
         {{ submitting() ? 'Signing in…' : 'Sign in' }}
       </button>
     </form>
+
+    <div class="login__signup">
+      <p>If you don't have an account</p>
+      <a routerLink="/signup" class="btn btn--ghost login__signup-btn">Sign up</a>
+    </div>
   </div>
 </section>

@@ -44,6 +44,7 @@ public interface IUserRepository : IRepository<User>
 {
     Task<User?> GetWithPermissionsAsync(Guid id, CancellationToken ct = default);
     Task<User?> GetByUsernameOrEmailWithPermissionsAsync(string usernameOrEmail, CancellationToken ct = default);
+    Task<bool> UsernameOrEmailExistsAsync(string usernameOrEmail, CancellationToken ct = default);
 }
 
 public interface IOrderRepository : IRepository<Order>

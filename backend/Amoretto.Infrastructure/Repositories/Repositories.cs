@@ -79,6 +79,9 @@ internal class UserRepository(AmorettoDbContext db) : Repository<User>(db), IUse
 
     public Task<User?> GetByUsernameOrEmailWithPermissionsAsync(string usernameOrEmail, CancellationToken ct = default) =>
         WithPermissions().FirstOrDefaultAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail, ct);
+
+    public Task<bool> UsernameOrEmailExistsAsync(string usernameOrEmail, CancellationToken ct = default) =>
+        Db.Users.AnyAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail, ct);
 }
 
 internal class OrderRepository(AmorettoDbContext db) : Repository<Order>(db), IOrderRepository

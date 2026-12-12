@@ -17,6 +17,7 @@ public interface IConsumerAuthService
 
 public class ConsumerAuthService(
     IConsumerRepository consumers,
+    IUserRepository staff,
     IUnitOfWork unitOfWork,
     IPasswordHasher hasher,
     ITokenService tokens,
@@ -27,10 +28,15 @@ public class ConsumerAuthService(
     {
         await registerValidator.ValidateAndThrowAsync(request, ct);
 
-        if (await consumers.UsernameExistsAsync(Account.Normalize(request.Username), ct))
+        var username = Account.Normalize(request.Username);
+        if (await consumers.UsernameExistsAsync(username, ct) || await staff.UsernameOrEmailExistsAsync(username, ct))
             throw new ConflictException("This username is already taken.");
-        if (!string.IsNullOrWhiteSpace(request.Email) && await consumers.EmailExistsAsync(Account.Normalize(request.Email), ct))
-            throw new ConflictException("An account with this email already exists.");
+        if (!string.IsNullOrWhiteSpace(request.Email))
+        {
+            var email = Account.Normalize(request.Email);
+            if (await consumers.EmailExistsAsync(email, ct) || await staff.UsernameOrEmailExistsAsync(email, ct))
+                throw new ConflictException("An account with this email already exists.");
+        }
 
         var consumer = new Consumer(request.Username, request.FullName, request.Email, request.PhoneNumber);
         consumer.SetPasswordHash(hasher.Hash(request.Password));

@@ -93,3 +93,23 @@
   color: var(--forest-soft);
   cursor: pointer;
 }
+
+.login__signup {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #ece6d3;
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+}
+
+.login__signup-btn {
+  justify-content: center;
+  width: 100%;
+  padding-block: 0.95rem;
+}

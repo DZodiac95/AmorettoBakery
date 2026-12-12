@@ -34,6 +34,30 @@
         <a routerLink="/admin/orders" routerLinkActive="is-active" (click)="closeMenu()">Orders</a>
         <a routerLink="/admin/pastries" routerLinkActive="is-active" (click)="closeMenu()">Pastries</a>
         <button type="button" class="btn btn--outline-cream header__login" (click)="logout()">Log out</button>
+      } @else if (customers.customer(); as customer) {
+        <a [routerLink]="[]" fragment="visit" class="btn btn--cream header__cta" (click)="closeMenu()">Order a cake</a>
+        <div class="header__account">
+          <button
+            type="button"
+            class="header__avatar"
+            aria-label="Account"
+            aria-haspopup="true"
+            [attr.aria-expanded]="accountOpen()"
+            aria-controls="account-menu"
+            (click)="toggleAccount()"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" fill="currentColor" />
+              <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z" fill="currentColor" />
+            </svg>
+          </button>
+          @if (accountOpen()) {
+            <div id="account-menu" class="header__popup" role="menu">
+              <p class="header__popup-greeting">Hi, {{ customer.fullName }}</p>
+              <button type="button" class="header__popup-logout" role="menuitem" (click)="logout()">Log out</button>
+            </div>
+          }
+        </div>
       } @else {
         <a [routerLink]="[]" fragment="visit" class="btn btn--cream header__cta" (click)="closeMenu()">Order a cake</a>
         <a routerLink="/login" class="btn btn--outline-cream header__login" (click)="closeMenu()">Log in</a>
