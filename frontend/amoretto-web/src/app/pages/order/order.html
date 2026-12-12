@@ -18,6 +18,7 @@
         <p class="order__done-when">Delivery on {{ done.deliveryDate | date: 'EEEE, d MMMM y' }}{{ done.deliveryTimeSlot ? ', ' + done.deliveryTimeSlot : '' }}</p>
         <div class="order__actions">
           <a routerLink="/" class="btn btn--ghost">Back to home</a>
+          <button type="button" class="btn btn--ghost" (click)="track(done)">Track this order</button>
           <button type="button" class="btn btn--forest" (click)="orderAgain()">Place another order</button>
         </div>
       </div>

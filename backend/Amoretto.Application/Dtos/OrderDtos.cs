@@ -2,6 +2,8 @@ using Amoretto.Domain.Enums;
 
 namespace Amoretto.Application.Dtos;
 
+public record OrderLookupRequest(string PhoneNumber);
+
 public record OrderItemRequest(Guid PastryId, int Quantity, string? CakeMessage);
 
 public record PlaceOrderRequest(

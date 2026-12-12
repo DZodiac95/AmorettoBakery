@@ -28,6 +28,12 @@ public class OrdersController(IOrderService orders) : ControllerBase
         return StatusCode(StatusCodes.Status201Created, order);
     }
 
+    [HttpPost("lookup")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.OrderLookup)]
+    public async Task<ActionResult<IReadOnlyList<OrderDto>>> Lookup(OrderLookupRequest request, CancellationToken ct) =>
+        Ok(await orders.LookupAsync(request, ct));
+
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<OrderSummaryDto>>> ListMine(CancellationToken ct) =>
         Ok(await orders.ListMineAsync(User.GetAccountId(), ct));

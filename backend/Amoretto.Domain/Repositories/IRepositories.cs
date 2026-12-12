@@ -52,6 +52,7 @@ public interface IOrderRepository : IRepository<Order>
     Task<Order?> GetWithItemsAsync(Guid id, CancellationToken ct = default);
     Task<Order?> GetByCodeWithItemsAsync(string orderCode, CancellationToken ct = default);
     Task<IReadOnlyList<Order>> ListForConsumerAsync(Guid consumerId, CancellationToken ct = default);
+    Task<IReadOnlyList<Order>> ListForConsumerWithItemsAsync(Guid consumerId, CancellationToken ct = default);
     Task<(IReadOnlyList<Order> Items, int Total)> SearchAsync(OrderStatus? status, DateOnly? deliveryDate,
         int page, int pageSize, CancellationToken ct = default);
     Task<bool> CodeExistsAsync(string orderCode, CancellationToken ct = default);

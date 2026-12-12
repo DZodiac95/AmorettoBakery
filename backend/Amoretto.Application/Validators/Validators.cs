@@ -77,3 +77,11 @@ public class OrderSearchQueryValidator : AbstractValidator<OrderSearchQuery>
         RuleFor(x => x.PageSize).InclusiveBetween(1, 100);
     }
 }
+
+public class OrderLookupRequestValidator : AbstractValidator<OrderLookupRequest>
+{
+    public OrderLookupRequestValidator()
+    {
+        RuleFor(x => x.PhoneNumber).NotEmpty().Matches(@"^\+?[0-9 ]{9,20}$").WithMessage("Enter a valid phone number.");
+    }
+}
