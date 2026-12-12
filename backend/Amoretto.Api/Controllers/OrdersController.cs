@@ -3,6 +3,7 @@ using Amoretto.Application.Dtos;
 using Amoretto.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Amoretto.Api.Controllers;
 
@@ -16,6 +17,15 @@ public class OrdersController(IOrderService orders) : ControllerBase
     {
         var order = await orders.PlaceAsync(User.GetAccountId(), request, ct);
         return CreatedAtAction(nameof(Get), new { orderCode = order.OrderCode }, order);
+    }
+
+    [HttpPost("guest")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.GuestOrders)]
+    public async Task<ActionResult<OrderDto>> PlaceAsGuest(PlaceOrderRequest request, CancellationToken ct)
+    {
+        var order = await orders.PlaceAsGuestAsync(request, ct);
+        return StatusCode(StatusCodes.Status201Created, order);
     }
 
     [HttpGet]

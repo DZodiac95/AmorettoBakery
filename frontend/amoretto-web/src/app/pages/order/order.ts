@@ -1,0 +1,181 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { catchError, of } from 'rxjs';
+import { DELIVERY_FEE, NewOrder, OrderDetail, PAYMENT_METHODS, PaymentMethod, TIME_SLOTS } from '../../models/order';
+import { Pastry } from '../../models/pastry';
+import { VndPipe } from '../../pipes/vnd.pipe';
+import { apiErrorMessage } from '../../services/api-error';
+import { CustomerAuthService } from '../../services/customer-auth.service';
+import { PastryService } from '../../services/pastry.service';
+import { ShopOrderService } from '../../services/shop-order.service';
+
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+@Component({
+  selector: 'app-order',
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, VndPipe],
+  templateUrl: './order.html',
+  styleUrl: './order.scss',
+})
+export class Order implements OnInit {
+  private readonly fb = inject(FormBuilder).nonNullable;
+  private readonly shop = inject(ShopOrderService);
+  protected readonly customers = inject(CustomerAuthService);
+
+  /** Pastry to start the order with, from `/order?pastry=<id>`. */
+  readonly pastry = input<string>();
+
+  protected readonly pastriesError = signal(false);
+  protected readonly pastries = toSignal(
+    inject(PastryService)
+      .getPastries()
+      .pipe(
+        catchError(() => {
+          this.pastriesError.set(true);
+          return of<Pastry[] | undefined>([]);
+        }),
+      ),
+  );
+  protected readonly options = computed(() =>
+    (this.pastries() ?? []).filter((p) => p.isAvailable).map((p) => ({ id: String(p.id), name: p.name, price: p.price })),
+  );
+
+  protected readonly timeSlots = TIME_SLOTS;
+  protected readonly paymentMethods = PAYMENT_METHODS;
+  protected readonly deliveryFee = DELIVERY_FEE;
+  protected readonly minDate = today();
+
+  /** Anonymous visitors choose between an account and a guest order first. */
+  protected readonly guest = signal(false);
+  protected readonly showForm = computed(() => this.customers.isLoggedIn() || this.guest());
+  protected readonly placing = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly placed = signal<OrderDetail | null>(null);
+
+  protected readonly form = this.fb.group({
+    recipientName: ['', [Validators.required, Validators.maxLength(100)]],
+    recipientPhone: ['', [Validators.required, Validators.pattern(/^\+?[0-9 ]{9,20}$/)]],
+    deliveryAddress: ['', [Validators.required, Validators.maxLength(300)]],
+    district: [''],
+    deliveryDate: [today(), Validators.required],
+    deliveryTimeSlot: [''],
+    paymentMethod: ['Cash' as PaymentMethod],
+    note: ['', Validators.maxLength(500)],
+    items: this.fb.array([this.newItem()]),
+  });
+
+  private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+
+  protected readonly subtotal = computed(() => {
+    this.formValue();
+    this.options();
+    return this.form.getRawValue().items.reduce((sum, item) => sum + this.priceOf(item.pastryId) * (Number(item.quantity) || 0), 0);
+  });
+  protected readonly total = computed(() => (this.subtotal() > 0 ? this.subtotal() + this.deliveryFee : 0));
+
+  constructor() {
+    // Fill in the signed-in customer's details, including after they sign in elsewhere in the app.
+    effect(() => {
+      const customer = this.customers.customer();
+      if (!customer) return;
+      const { recipientName, recipientPhone } = this.form.controls;
+      if (!recipientName.dirty) recipientName.setValue(customer.fullName);
+      if (!recipientPhone.dirty) recipientPhone.setValue(customer.phoneNumber);
+    });
+  }
+
+  get items(): FormArray {
+    return this.form.controls.items;
+  }
+
+  ngOnInit(): void {
+    const pastry = this.pastry();
+    if (pastry) this.items.at(0).patchValue({ pastryId: pastry });
+  }
+
+  /** Where sign-in or sign-up should bring the visitor back to. */
+  protected returnUrl(): string {
+    const pastry = this.pastry();
+    return pastry ? `/order?pastry=${encodeURIComponent(pastry)}` : '/order';
+  }
+
+  continueAsGuest(): void {
+    this.guest.set(true);
+  }
+
+  addItem(): void {
+    this.items.push(this.newItem());
+  }
+
+  removeItem(index: number): void {
+    if (this.items.length > 1) this.items.removeAt(index);
+  }
+
+  priceOf(pastryId: string): number {
+    return this.options().find((p) => p.id === pastryId)?.price ?? 0;
+  }
+
+  place(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    const value = this.form.getRawValue();
+    const order: NewOrder = {
+      recipientName: value.recipientName.trim(),
+      recipientPhone: value.recipientPhone.trim(),
+      deliveryAddress: value.deliveryAddress.trim(),
+      district: value.district.trim() || null,
+      deliveryDate: value.deliveryDate,
+      deliveryTimeSlot: value.deliveryTimeSlot || null,
+      note: value.note.trim() || null,
+      paymentMethod: value.paymentMethod,
+      items: value.items.map((item) => ({
+        pastryId: item.pastryId,
+        quantity: Number(item.quantity),
+        cakeMessage: item.cakeMessage.trim() || null,
+      })),
+    };
+
+    this.placing.set(true);
+    this.error.set(null);
+    this.shop.placeOrder(order).subscribe({
+      next: (placed) => {
+        this.placing.set(false);
+        this.placed.set(placed);
+        window.scrollTo({ top: 0 });
+      },
+      error: (err: unknown) => {
+        this.placing.set(false);
+        this.error.set(
+          err instanceof HttpErrorResponse && err.status === 429
+            ? 'Too many orders were placed from this device in a short time. Please wait a few minutes, or call us to order.'
+            : apiErrorMessage(err, 'We could not place your order right now. Please try again in a moment.'),
+        );
+      },
+    });
+  }
+
+  orderAgain(): void {
+    this.placed.set(null);
+    this.items.clear();
+    this.items.push(this.newItem());
+    this.form.patchValue({ note: '', deliveryDate: today() });
+    this.form.markAsUntouched();
+  }
+
+  private newItem() {
+    return this.fb.group({
+      pastryId: ['', Validators.required],
+      quantity: [1, [Validators.required, Validators.min(1), Validators.max(50)]],
+      cakeMessage: ['', Validators.maxLength(100)],
+    });
+  }
+}

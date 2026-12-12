@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../../services/api-error';
@@ -19,6 +19,8 @@ function passwordsMatch(group: AbstractControl): ValidationErrors | null {
   styleUrls: ['../login/login.scss', './signup.scss'],
 })
 export class Signup {
+  readonly returnUrl = input<string>();
+
   private readonly customers = inject(CustomerAuthService);
   private readonly staff = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -66,12 +68,17 @@ export class Signup {
         next: (session) => {
           this.staff.logout();
           this.toast.success(`Welcome to Amoretto, ${session.consumer.fullName}! Your account has been created.`);
-          this.router.navigateByUrl('/');
+          this.router.navigateByUrl(this.safeReturnUrl());
         },
         error: (err: unknown) => {
           this.submitting.set(false);
           this.error.set(apiErrorMessage(err, 'We could not create your account right now. Please try again in a moment.'));
         },
       });
+  }
+
+  protected safeReturnUrl(): string {
+    const url = this.returnUrl();
+    return url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/admin') ? url : '/';
   }
 }

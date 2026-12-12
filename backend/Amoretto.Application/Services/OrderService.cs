@@ -15,6 +15,7 @@ namespace Amoretto.Application.Services;
 public interface IOrderService
 {
     Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default);
+    Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default);
     Task<OrderDto> GetMineAsync(Guid consumerId, string orderCode, CancellationToken ct = default);
     Task<OrderDto> CancelMineAsync(Guid consumerId, string orderCode, CancelOrderRequest request, CancellationToken ct = default);
@@ -43,6 +44,9 @@ public class OrderService(
 
     public Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default) =>
         CreateAsync(request, _ => Task.FromResult(consumerId), handledByUserId: null, ct);
+
+    public Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default) =>
+        CreateAsync(request, c => FindOrCreateConsumerAsync(request, c), handledByUserId: null, ct);
 
     public Task<OrderDto> CreateForCustomerAsync(PlaceOrderRequest request, Guid byUserId, CancellationToken ct = default) =>
         CreateAsync(request, c => FindOrCreateConsumerAsync(request, c), byUserId, ct);

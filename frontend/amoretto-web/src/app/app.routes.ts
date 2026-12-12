@@ -20,6 +20,11 @@ export const routes: Routes = [
     title: 'Sign up | The Amoretto Bakery',
   },
   {
+    path: 'order',
+    loadComponent: () => import('./pages/order/order').then((m) => m.Order),
+    title: 'Order online | The Amoretto Bakery',
+  },
+  {
     path: 'admin',
     canActivate: [authGuard],
     children: [

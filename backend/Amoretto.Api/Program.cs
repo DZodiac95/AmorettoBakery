@@ -38,6 +38,7 @@ builder.Services
         };
     });
 builder.Services.AddAmorettoAuthorization();
+builder.Services.AddAmorettoRateLimits();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -101,6 +102,7 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

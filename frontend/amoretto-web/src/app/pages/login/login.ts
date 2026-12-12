@@ -58,7 +58,7 @@ export class Login {
           } else {
             this.auth.logout();
             this.toast.success(`Welcome back, ${this.customers.customer()?.fullName ?? 'friend'}!`);
-            this.router.navigateByUrl('/');
+            this.router.navigateByUrl(this.customerReturnUrl());
           }
         },
         error: (err: unknown) => {
@@ -70,6 +70,11 @@ export class Login {
           );
         },
       });
+  }
+
+  protected customerReturnUrl(): string {
+    const url = this.returnUrl();
+    return url && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/admin') ? url : '/';
   }
 
   private safeReturnUrl(): string {

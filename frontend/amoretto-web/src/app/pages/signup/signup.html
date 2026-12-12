@@ -71,6 +71,6 @@
       </button>
     </form>
 
-    <p class="signup__signin">Already have an account? <a routerLink="/login">Sign in</a></p>
+    <p class="signup__signin">Already have an account? <a routerLink="/login" [queryParams]="returnUrl() ? { returnUrl: safeReturnUrl() } : {}">Sign in</a></p>
   </div>
 </section>

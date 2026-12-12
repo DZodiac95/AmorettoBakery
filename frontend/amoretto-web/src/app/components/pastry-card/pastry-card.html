@@ -10,7 +10,7 @@
     <div class="card__foot">
       <span class="card__price">{{ p.price | vnd }}</span>
       @if (p.isAvailable) {
-        <a class="card__order" href="#visit">Order</a>
+        <a class="card__order" routerLink="/order" [queryParams]="{ pastry: p.id }">Order</a>
       } @else {
         <span class="card__soldout">Sold out</span>
       }
