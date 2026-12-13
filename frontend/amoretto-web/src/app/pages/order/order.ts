@@ -5,7 +5,7 @@ import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
-import { DELIVERY_FEE, NewOrder, OrderDetail, PAYMENT_METHODS, PaymentMethod, TIME_SLOTS } from '../../models/order';
+import { DELIVERY_FEE, NewCustomOrder, NewOrder, OrderDetail, PAYMENT_METHODS, PaymentMethod, TIME_SLOTS } from '../../models/order';
 import { Pastry } from '../../models/pastry';
 import { VndPipe } from '../../pipes/vnd.pipe';
 import { apiErrorMessage } from '../../services/api-error';
@@ -13,10 +13,22 @@ import { CustomerAuthService } from '../../services/customer-auth.service';
 import { PastryService } from '../../services/pastry.service';
 import { ShopOrderService } from '../../services/shop-order.service';
 
-function today(): string {
-  const d = new Date();
+function isoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+function today(): string {
+  return isoDate(new Date());
+}
+
+/** Custom cakes need 2 days' notice (the API checks this too). */
+export const CUSTOM_NOTICE_DAYS = 2;
+
+function earliestCustomDate(): string {
+  return isoDate(new Date(Date.now() + CUSTOM_NOTICE_DAYS * 86_400_000));
+}
+
+export type OrderKind = 'menu' | 'custom';
 
 @Component({
   selector: 'app-order',
@@ -32,6 +44,10 @@ export class Order implements OnInit {
 
   /** Pastry to start the order with, from `/order?pastry=<id>`. */
   readonly pastry = input<string>();
+  /** `/order?type=custom` opens the custom cake form. */
+  readonly type = input<string>();
+
+  protected readonly kind = signal<OrderKind>('menu');
 
   protected readonly pastriesError = signal(false);
   protected readonly pastries = toSignal(
@@ -51,7 +67,7 @@ export class Order implements OnInit {
   protected readonly timeSlots = TIME_SLOTS;
   protected readonly paymentMethods = PAYMENT_METHODS;
   protected readonly deliveryFee = DELIVERY_FEE;
-  protected readonly minDate = today();
+  protected readonly minDate = computed(() => (this.kind() === 'custom' ? earliestCustomDate() : today()));
 
   /** Anonymous visitors choose between an account and a guest order first. */
   protected readonly guest = signal(false);
@@ -69,6 +85,7 @@ export class Order implements OnInit {
     deliveryTimeSlot: [''],
     paymentMethod: ['Cash' as PaymentMethod],
     note: ['', Validators.maxLength(500)],
+    description: [{ value: '', disabled: true }, [Validators.required, Validators.maxLength(1000)]],
     items: this.fb.array([this.newItem()]),
   });
 
@@ -99,10 +116,26 @@ export class Order implements OnInit {
   ngOnInit(): void {
     const pastry = this.pastry();
     if (pastry) this.items.at(0).patchValue({ pastryId: pastry });
+    if (this.type() === 'custom') this.setKind('custom');
+  }
+
+  setKind(kind: OrderKind): void {
+    this.kind.set(kind);
+    this.error.set(null);
+    const { description, items, deliveryDate } = this.form.controls;
+    if (kind === 'custom') {
+      items.disable();
+      description.enable();
+      if (deliveryDate.value < earliestCustomDate()) deliveryDate.setValue(earliestCustomDate());
+    } else {
+      description.disable();
+      items.enable();
+    }
   }
 
   /** Where sign-in or sign-up should bring the visitor back to. */
   protected returnUrl(): string {
+    if (this.kind() === 'custom') return '/order?type=custom';
     const pastry = this.pastry();
     return pastry ? `/order?pastry=${encodeURIComponent(pastry)}` : '/order';
   }
@@ -129,7 +162,7 @@ export class Order implements OnInit {
       return;
     }
     const value = this.form.getRawValue();
-    const order: NewOrder = {
+    const details = {
       recipientName: value.recipientName.trim(),
       recipientPhone: value.recipientPhone.trim(),
       deliveryAddress: value.deliveryAddress.trim(),
@@ -138,16 +171,22 @@ export class Order implements OnInit {
       deliveryTimeSlot: value.deliveryTimeSlot || null,
       note: value.note.trim() || null,
       paymentMethod: value.paymentMethod,
-      items: value.items.map((item) => ({
-        pastryId: item.pastryId,
-        quantity: Number(item.quantity),
-        cakeMessage: item.cakeMessage.trim() || null,
-      })),
     };
+    const request =
+      this.kind() === 'custom'
+        ? this.shop.placeCustomOrder({ ...details, description: value.description.trim() } satisfies NewCustomOrder)
+        : this.shop.placeOrder({
+            ...details,
+            items: value.items.map((item) => ({
+              pastryId: item.pastryId,
+              quantity: Number(item.quantity),
+              cakeMessage: item.cakeMessage.trim() || null,
+            })),
+          } satisfies NewOrder);
 
     this.placing.set(true);
     this.error.set(null);
-    this.shop.placeOrder(order).subscribe({
+    request.subscribe({
       next: (placed) => {
         this.placing.set(false);
         this.placed.set(placed);
@@ -176,7 +215,7 @@ export class Order implements OnInit {
     this.placed.set(null);
     this.items.clear();
     this.items.push(this.newItem());
-    this.form.patchValue({ note: '', deliveryDate: today() });
+    this.form.patchValue({ note: '', description: '', deliveryDate: this.minDate() });
     this.form.markAsUntouched();
   }
 

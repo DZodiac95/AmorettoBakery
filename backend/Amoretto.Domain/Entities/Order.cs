@@ -31,6 +31,15 @@ public class Order : Entity, IAuditable
     public string? DeliveryTimeSlot { get; private set; }
     public string? Note { get; private set; }
 
+    public bool IsCustom { get; private set; }
+    /// <summary>What the customer asked for.</summary>
+    public string? CustomRequest { get; private set; }
+    /// <summary>How the cake will look, set by staff.</summary>
+    public string? CustomDesign { get; private set; }
+    public string? CustomImageUrl { get; private set; }
+    /// <summary>The cake's price, set by staff. It is the order's subtotal.</summary>
+    public decimal? CustomPrice { get; private set; }
+
     public decimal Subtotal { get; private set; }
     public decimal DeliveryFee { get; private set; }
     public decimal DiscountAmount { get; private set; }
@@ -71,8 +80,33 @@ public class Order : Entity, IAuditable
         RecalculateTotals();
     }
 
+    public void MakeCustom(string request)
+    {
+        if (_items.Count > 0) throw new DomainException("A custom order can't also have menu items.");
+        if (string.IsNullOrWhiteSpace(request)) throw new DomainException("Describe the cake you'd like.");
+        IsCustom = true;
+        CustomRequest = request.Trim();
+        RecalculateTotals();
+    }
+
+    public void SetCustomQuote(string? design, string? imageUrl, decimal? price)
+    {
+        EnsureEditable();
+        if (!IsCustom) throw new DomainException("Only custom orders have a design and price.");
+        if (price is <= 0) throw new DomainException("The price must be more than 0.");
+        if (price is null && Status != OrderStatus.Pending)
+            throw new DomainException("A confirmed custom order must keep its price.");
+        CustomDesign = string.IsNullOrWhiteSpace(design) ? null : design.Trim();
+        CustomImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
+        CustomPrice = price;
+        if (DiscountAmount > (price ?? 0) + DeliveryFee) DiscountAmount = 0;
+        RecalculateTotals();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     public void AddItem(Pastry pastry, int quantity, string? cakeMessage)
     {
+        if (IsCustom) throw new DomainException("A custom order can't also have menu items.");
         if (!pastry.IsAvailable) throw new DomainException($"'{pastry.Name}' is not available right now.");
         if (quantity <= 0) throw new DomainException("Quantity must be at least 1.");
 
@@ -99,6 +133,7 @@ public class Order : Entity, IAuditable
     public void ReplaceItems(IReadOnlyList<(Pastry Pastry, int Quantity, string? CakeMessage)> items)
     {
         EnsureEditable();
+        if (IsCustom) throw new DomainException("A custom order can't also have menu items.");
         if (items.Count == 0) throw new DomainException("Add at least one item.");
 
         var previousPrices = _items.GroupBy(i => i.PastryId).ToDictionary(g => g.Key, g => g.First().UnitPrice);
@@ -139,6 +174,8 @@ public class Order : Entity, IAuditable
         if (newStatus == Status) return;
         if (!AllowedTransitions[Status].Contains(newStatus))
             throw new InvalidOrderStatusTransitionException(Status, newStatus);
+        if (IsCustom && CustomPrice is null && newStatus != OrderStatus.Cancelled)
+            throw new DomainException("Set the price of this custom cake before confirming it.");
 
         Status = newStatus;
         HandledByUserId = handledByUserId ?? HandledByUserId;
@@ -175,7 +212,7 @@ public class Order : Entity, IAuditable
 
     private void RecalculateTotals()
     {
-        Subtotal = _items.Sum(i => i.LineTotal);
+        Subtotal = IsCustom ? CustomPrice ?? 0 : _items.Sum(i => i.LineTotal);
         TotalAmount = Subtotal + DeliveryFee - DiscountAmount;
     }
 }

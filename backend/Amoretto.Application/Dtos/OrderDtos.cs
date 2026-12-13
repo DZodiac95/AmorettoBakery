@@ -17,6 +17,17 @@ public record PlaceOrderRequest(
     PaymentMethod PaymentMethod,
     IReadOnlyList<OrderItemRequest> Items);
 
+public record CustomOrderRequest(
+    string RecipientName,
+    string RecipientPhone,
+    string DeliveryAddress,
+    string? District,
+    DateOnly DeliveryDate,
+    string? DeliveryTimeSlot,
+    string Description,
+    string? Note,
+    PaymentMethod PaymentMethod);
+
 public record UpdateOrderRequest(
     string RecipientName,
     string RecipientPhone,
@@ -28,10 +39,16 @@ public record UpdateOrderRequest(
     PaymentMethod PaymentMethod,
     IReadOnlyList<OrderItemRequest> Items,
     OrderStatus Status,
-    PaymentStatus PaymentStatus)
+    PaymentStatus PaymentStatus,
+    string? CustomDesign = null,
+    string? CustomImageUrl = null,
+    decimal? CustomPrice = null)
 {
     public PlaceOrderRequest ToPlaceRequest() =>
         new(RecipientName, RecipientPhone, DeliveryAddress, District, DeliveryDate, DeliveryTimeSlot, Note, PaymentMethod, Items);
+
+    public CustomOrderRequest ToCustomRequest(string description) =>
+        new(RecipientName, RecipientPhone, DeliveryAddress, District, DeliveryDate, DeliveryTimeSlot, description, Note, PaymentMethod);
 }
 
 public record OrderItemDto(Guid Id, Guid PastryId, string PastryName, decimal UnitPrice, int Quantity, decimal LineTotal, string? CakeMessage);
@@ -56,7 +73,12 @@ public record OrderDto(
     DateTime CreatedAt,
     DateTime? CancelledAt,
     string? CancelReason,
-    IReadOnlyList<OrderItemDto> Items);
+    IReadOnlyList<OrderItemDto> Items,
+    bool IsCustom,
+    string? CustomRequest,
+    string? CustomDesign,
+    string? CustomImageUrl,
+    decimal? CustomPrice);
 
 public record OrderSummaryDto(
     Guid Id,
@@ -69,7 +91,9 @@ public record OrderSummaryDto(
     decimal TotalAmount,
     PaymentMethod PaymentMethod,
     PaymentStatus PaymentStatus,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    bool IsCustom,
+    decimal? CustomPrice);
 
 public record OrderSearchQuery(OrderStatus? Status, DateOnly? DeliveryDate, int Page = 1, int PageSize = 20);
 

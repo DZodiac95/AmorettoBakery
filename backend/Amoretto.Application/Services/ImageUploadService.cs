@@ -6,13 +6,20 @@ namespace Amoretto.Application.Services;
 public interface IImageUploadService
 {
     Task<string> SavePastryImageAsync(Stream content, long length, CancellationToken ct);
+    Task<string> SaveCustomCakeImageAsync(Stream content, long length, CancellationToken ct);
 }
 
 public class ImageUploadService(IImageStorage storage) : IImageUploadService
 {
     public const long MaxBytes = 5 * 1024 * 1024;
 
-    public async Task<string> SavePastryImageAsync(Stream content, long length, CancellationToken ct)
+    public Task<string> SavePastryImageAsync(Stream content, long length, CancellationToken ct) =>
+        SaveAsync(content, length, "pastries", ct);
+
+    public Task<string> SaveCustomCakeImageAsync(Stream content, long length, CancellationToken ct) =>
+        SaveAsync(content, length, "custom-cakes", ct);
+
+    private async Task<string> SaveAsync(Stream content, long length, string folder, CancellationToken ct)
     {
         if (length <= 0) throw new DomainException("Please choose an image to upload.");
         if (length > MaxBytes) throw new DomainException("The image is too large. Please choose one under 5 MB.");
@@ -23,7 +30,7 @@ public class ImageUploadService(IImageStorage storage) : IImageUploadService
             ?? throw new DomainException("Please upload a JPG, PNG or WebP image.");
 
         buffer.Position = 0;
-        return await storage.SaveAsync(buffer, "pastries", extension, ct);
+        return await storage.SaveAsync(buffer, folder, extension, ct);
     }
 
     private static string? DetectExtension(ReadOnlySpan<byte> b)

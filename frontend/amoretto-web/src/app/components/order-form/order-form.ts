@@ -1,7 +1,7 @@
-import { Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, of, switchMap } from 'rxjs';
 import {
   DELIVERY_FEE,
   NewOrder,
@@ -21,6 +21,9 @@ import { VndPipe } from '../../pipes/vnd.pipe';
 import { apiErrorMessage } from '../../services/api-error';
 import { OrderService } from '../../services/order.service';
 import { PastryService } from '../../services/pastry.service';
+import { MAX_IMAGE_BYTES } from '../pastry-form/pastry-form';
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function today(): string {
   const d = new Date();
@@ -33,7 +36,7 @@ function today(): string {
   templateUrl: './order-form.html',
   styleUrl: './order-form.scss',
 })
-export class OrderForm implements OnInit {
+export class OrderForm implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly orders = inject(OrderService);
 
@@ -65,6 +68,13 @@ export class OrderForm implements OnInit {
     return order ? [order.status, ...ORDER_STATUS_FLOW[order.status]] : [];
   });
 
+  /** Custom cake orders have a request, design, photo and price instead of menu items. */
+  protected readonly isCustom = computed(() => this.original()?.isCustom ?? false);
+  protected readonly imageFile = signal<File | null>(null);
+  protected readonly imageFileUrl = signal<string | null>(null);
+  protected readonly imageUrl = signal<string | null>(null);
+  protected readonly uploading = signal(false);
+
   protected readonly status = signal<OrderStatus>('Pending');
   protected readonly paymentStatus = signal<PaymentStatus>('Unpaid');
 
@@ -85,14 +95,17 @@ export class OrderForm implements OnInit {
     deliveryTimeSlot: [TIME_SLOTS[1]],
     paymentMethod: ['Cash' as PaymentMethod],
     note: [''],
+    customDesign: ['', Validators.maxLength(1000)],
+    customPrice: [null as number | null, Validators.min(1000)],
     items: this.fb.array([this.newItem()]),
   });
 
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
 
   protected readonly subtotal = computed(() => {
-    this.formValue();
+    const value = this.formValue();
     this.original();
+    if (this.isCustom()) return Number(value.customPrice) || 0;
     return this.form
       .getRawValue()
       .items.reduce((sum, item) => sum + this.priceOf(item.pastryId) * (Number(item.quantity) || 0), 0);
@@ -133,7 +146,13 @@ export class OrderForm implements OnInit {
     if (order.deliveryDate < this.minDate()) this.minDate.set(order.deliveryDate);
     this.status.set(order.status);
     this.paymentStatus.set(order.paymentStatus);
-    this.items.clear();
+    this.imageUrl.set(order.customImageUrl);
+    if (order.isCustom) {
+      this.items.clear();
+      this.items.disable();
+      this.form.patchValue({ customDesign: order.customDesign ?? '', customPrice: order.customPrice });
+    }
+    if (!order.isCustom) this.items.clear();
     for (const item of order.items) {
       const group = this.newItem();
       group.setValue({ pastryId: item.pastryId, quantity: item.quantity, cakeMessage: item.cakeMessage ?? '' });
@@ -157,6 +176,41 @@ export class OrderForm implements OnInit {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     if (!this.saving()) this.closed.emit();
+  }
+
+  ngOnDestroy(): void {
+    this.releasePreview();
+  }
+
+  protected onFileChosen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      this.saveError.set('Please choose a JPG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.saveError.set('The image is too large. Please choose one under 5 MB.');
+      return;
+    }
+    this.saveError.set(null);
+    this.releasePreview();
+    this.imageFile.set(file);
+    this.imageFileUrl.set(URL.createObjectURL(file));
+  }
+
+  protected removeImage(): void {
+    this.releasePreview();
+    this.imageFile.set(null);
+    this.imageUrl.set(null);
+  }
+
+  private releasePreview(): void {
+    const url = this.imageFileUrl();
+    if (url) URL.revokeObjectURL(url);
+    this.imageFileUrl.set(null);
   }
 
   addItem(): void {
@@ -200,7 +254,32 @@ export class OrderForm implements OnInit {
       })),
     };
 
-    if (original) {
+    if (original?.isCustom) {
+      const price = value.customPrice === null || String(value.customPrice) === '' ? null : Number(value.customPrice);
+      if (price === null && this.status() !== 'Pending' && this.status() !== 'Cancelled') {
+        this.saveError.set('Set the price of this custom cake before confirming it.');
+        return;
+      }
+      const file = this.imageFile();
+      this.uploading.set(!!file);
+      const imageUrl$: Observable<string | null> = file ? this.orders.uploadImage(file) : of(this.imageUrl());
+      this.submit(
+        imageUrl$.pipe(
+          switchMap((imageUrl) => {
+            this.uploading.set(false);
+            return this.orders.updateOrder(original.id, {
+              ...order,
+              items: [],
+              status: this.status(),
+              paymentStatus: this.paymentStatus(),
+              customDesign: value.customDesign.trim() || null,
+              customImageUrl: imageUrl,
+              customPrice: price,
+            });
+          }),
+        ),
+      );
+    } else if (original) {
       this.submit(this.orders.updateOrder(original.id, { ...order, status: this.status(), paymentStatus: this.paymentStatus() }));
     } else {
       this.submit(this.orders.createOrder(order));
@@ -214,6 +293,7 @@ export class OrderForm implements OnInit {
       next: (result) => this.saved.emit('items' in result ? toSummary(result) : result),
       error: (err: unknown) => {
         this.saving.set(false);
+        this.uploading.set(false);
         this.saveError.set(apiErrorMessage(err, 'The order could not be saved. Please check the details and try again.'));
       },
     });

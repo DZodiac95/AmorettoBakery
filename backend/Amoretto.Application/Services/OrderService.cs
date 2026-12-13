@@ -16,6 +16,8 @@ public interface IOrderService
 {
     Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default);
     Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default);
+    Task<OrderDto> PlaceCustomAsync(Guid consumerId, CustomOrderRequest request, CancellationToken ct = default);
+    Task<OrderDto> PlaceCustomAsGuestAsync(CustomOrderRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<OrderDto>> LookupAsync(OrderLookupRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<OrderSummaryDto>> ListMineAsync(Guid consumerId, CancellationToken ct = default);
     Task<OrderDto> GetMineAsync(Guid consumerId, string orderCode, CancellationToken ct = default);
@@ -38,6 +40,7 @@ public class OrderService(
     IPasswordHasher passwordHasher,
     IUnitOfWork unitOfWork,
     IValidator<PlaceOrderRequest> placeValidator,
+    IValidator<CustomOrderRequest> customValidator,
     IValidator<OrderSearchQuery> searchValidator,
     IValidator<OrderLookupRequest> lookupValidator,
     IOptions<OrderOptions> options) : IOrderService
@@ -48,14 +51,42 @@ public class OrderService(
         CreateAsync(request, _ => Task.FromResult(consumerId), handledByUserId: null, ct);
 
     public Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default) =>
-        CreateAsync(request, c => FindOrCreateConsumerAsync(request, c), handledByUserId: null, ct);
+        CreateAsync(request, c => FindOrCreateConsumerAsync(request.RecipientName, request.RecipientPhone, c), handledByUserId: null, ct);
+
+    public Task<OrderDto> PlaceCustomAsync(Guid consumerId, CustomOrderRequest request, CancellationToken ct = default) =>
+        CreateCustomAsync(request, _ => Task.FromResult(consumerId), ct);
+
+    public Task<OrderDto> PlaceCustomAsGuestAsync(CustomOrderRequest request, CancellationToken ct = default) =>
+        CreateCustomAsync(request, c => FindOrCreateConsumerAsync(request.RecipientName, request.RecipientPhone, c), ct);
+
+    private async Task<OrderDto> CreateCustomAsync(CustomOrderRequest request, Func<CancellationToken, Task<Guid>> resolveConsumer,
+        CancellationToken ct)
+    {
+        await customValidator.ValidateAndThrowAsync(request, ct);
+
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, GetTimeZone());
+        var earliest = DateOnly.FromDateTime(nowLocal).AddDays(_options.CustomCakeNoticeDays);
+        if (request.DeliveryDate < earliest)
+            throw new DomainException(
+                $"Custom cakes need {_options.CustomCakeNoticeDays} days' notice. The earliest date is {earliest:dd/MM/yyyy}.");
+
+        var consumerId = await resolveConsumer(ct);
+        var order = new Order(await NewOrderCodeAsync(nowLocal, ct), consumerId, request.RecipientName,
+            request.RecipientPhone, request.DeliveryAddress, request.District, request.DeliveryDate,
+            request.DeliveryTimeSlot, request.Note, _options.DeliveryFee, request.PaymentMethod);
+        order.MakeCustom(request.Description);
+
+        orders.Add(order);
+        await unitOfWork.SaveChangesAsync(ct);
+        return (await orders.GetWithItemsAsync(order.Id, ct))!.ToDto();
+    }
 
     public Task<OrderDto> CreateForCustomerAsync(PlaceOrderRequest request, Guid byUserId, CancellationToken ct = default) =>
-        CreateAsync(request, c => FindOrCreateConsumerAsync(request, c), byUserId, ct);
+        CreateAsync(request, c => FindOrCreateConsumerAsync(request.RecipientName, request.RecipientPhone, c), byUserId, ct);
 
-    private async Task<Guid> FindOrCreateConsumerAsync(PlaceOrderRequest request, CancellationToken ct)
+    private async Task<Guid> FindOrCreateConsumerAsync(string name, string phoneNumber, CancellationToken ct)
     {
-        var phone = new string(request.RecipientPhone.Where(c => char.IsDigit(c) || c == '+').ToArray());
+        var phone = new string(phoneNumber.Where(c => char.IsDigit(c) || c == '+').ToArray());
         var existing = await consumers.GetByPhoneAsync(phone, ct);
         if (existing is not null) return existing.Id;
 
@@ -63,7 +94,7 @@ public class OrderService(
         for (var n = 2; await consumers.UsernameExistsAsync(username, ct); n++)
             username = $"guest{phone.TrimStart('+')}-{n}";
 
-        var consumer = new Consumer(username, request.RecipientName, null, phone);
+        var consumer = new Consumer(username, name, null, phone);
         consumer.SetPasswordHash(passwordHasher.Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
         consumers.Add(consumer);
         return consumer.Id;
@@ -159,22 +190,30 @@ public class OrderService(
 
     public async Task<OrderDto> UpdateAsync(Guid orderId, UpdateOrderRequest request, Guid byUserId, CancellationToken ct = default)
     {
-        var details = request.ToPlaceRequest();
-        await placeValidator.ValidateAndThrowAsync(details, ct);
         var order = await LoadAsync(orderId, ct);
+        if (order.IsCustom)
+            await customValidator.ValidateAndThrowAsync(request.ToCustomRequest(order.CustomRequest!), ct);
+        else
+            await placeValidator.ValidateAndThrowAsync(request.ToPlaceRequest(), ct);
 
         var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, GetTimeZone());
         if (request.DeliveryDate < DateOnly.FromDateTime(nowLocal) && request.DeliveryDate != order.DeliveryDate)
             throw new DomainException("Delivery date can't be in the past.");
 
-        var ids = request.Items.Select(i => i.PastryId).Distinct().ToList();
-        var found = (await pastries.GetByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
-        var missing = ids.Where(id => !found.ContainsKey(id)).ToList();
-        if (missing.Count > 0) throw new NotFoundException("Pastry", string.Join(", ", missing));
-
         order.UpdateDetails(request.RecipientName, request.RecipientPhone, request.DeliveryAddress, request.District,
             request.DeliveryDate, request.DeliveryTimeSlot, request.Note, request.PaymentMethod, byUserId);
-        order.ReplaceItems(request.Items.Select(i => (found[i.PastryId], i.Quantity, i.CakeMessage)).ToList());
+        if (order.IsCustom)
+        {
+            order.SetCustomQuote(request.CustomDesign, request.CustomImageUrl, request.CustomPrice);
+        }
+        else
+        {
+            var ids = request.Items.Select(i => i.PastryId).Distinct().ToList();
+            var found = (await pastries.GetByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
+            var missing = ids.Where(id => !found.ContainsKey(id)).ToList();
+            if (missing.Count > 0) throw new NotFoundException("Pastry", string.Join(", ", missing));
+            order.ReplaceItems(request.Items.Select(i => (found[i.PastryId], i.Quantity, i.CakeMessage)).ToList());
+        }
         order.SetPaymentStatus(request.PaymentStatus, byUserId);
         if (request.Status == OrderStatus.Cancelled) order.Cancel(null, byUserId);
         else order.ChangeStatus(request.Status, byUserId);

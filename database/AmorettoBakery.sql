@@ -155,6 +155,12 @@ CREATE TABLE dbo.Orders
     DeliveryTimeSlot NVARCHAR(20)      NULL,
     Note             NVARCHAR(500)     NULL,
 
+    IsCustom         BIT               NOT NULL CONSTRAINT DF_Orders_IsCustom DEFAULT (0),
+    CustomRequest    NVARCHAR(1000)    NULL,
+    CustomDesign     NVARCHAR(1000)    NULL,
+    CustomImageUrl   NVARCHAR(500)     NULL,
+    CustomPrice      DECIMAL(12,0)     NULL,
+
     Subtotal         DECIMAL(12,0)     NOT NULL CONSTRAINT DF_Orders_Subtotal DEFAULT (0),
     DeliveryFee      DECIMAL(12,0)     NOT NULL CONSTRAINT DF_Orders_DeliveryFee DEFAULT (0),
     DiscountAmount   DECIMAL(12,0)     NOT NULL CONSTRAINT DF_Orders_Discount DEFAULT (0),
@@ -174,7 +180,9 @@ CREATE TABLE dbo.Orders
     CONSTRAINT CK_Orders_Status CHECK (Status IN (N'Pending', N'Confirmed', N'Baking', N'Delivering', N'Completed', N'Cancelled')),
     CONSTRAINT CK_Orders_PaymentMethod CHECK (PaymentMethod IN (N'Cash', N'BankTransfer')),
     CONSTRAINT CK_Orders_PaymentStatus CHECK (PaymentStatus IN (N'Unpaid', N'Paid', N'Refunded')),
-    CONSTRAINT CK_Orders_Amounts CHECK (Subtotal >= 0 AND DeliveryFee >= 0 AND DiscountAmount >= 0 AND DiscountAmount <= Subtotal + DeliveryFee)
+    CONSTRAINT CK_Orders_Amounts CHECK (Subtotal >= 0 AND DeliveryFee >= 0 AND DiscountAmount >= 0 AND DiscountAmount <= Subtotal + DeliveryFee),
+    CONSTRAINT CK_Orders_Custom CHECK ((IsCustom = 0 AND CustomRequest IS NULL AND CustomPrice IS NULL) OR (IsCustom = 1 AND CustomRequest IS NOT NULL)),
+    CONSTRAINT CK_Orders_CustomPrice CHECK (CustomPrice IS NULL OR CustomPrice > 0)
 );
 GO
 

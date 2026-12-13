@@ -8,7 +8,7 @@
   >
     <header class="modal__header">
       <div>
-        <span class="eyebrow">{{ editing() ? 'Edit order' : 'New order' }}</span>
+        <span class="eyebrow">{{ editing() ? (isCustom() ? 'Edit custom cake' : 'Edit order') : 'New order' }}</span>
         <h2 id="order-form-title">{{ editing() ? (original()?.orderCode ?? 'Loading…') : 'Create an order' }}</h2>
       </div>
       <button type="button" class="modal__close" (click)="closed.emit()" aria-label="Close">×</button>
@@ -115,6 +115,47 @@
         </div>
       </fieldset>
 
+      @if (isCustom()) {
+      <fieldset>
+        <legend>Custom cake</legend>
+        <div class="custom-request">
+          <span class="field__label">The customer asked for</span>
+          <p>{{ original()?.customRequest }}</p>
+        </div>
+        <label class="field">
+          <span class="field__label">How the cake will look</span>
+          <textarea formControlName="customDesign" rows="4" placeholder="Flavours, size, colours, decorations and writing"></textarea>
+        </label>
+        <div class="grid grid--2">
+          <div class="field">
+            <span class="field__label">Design photo</span>
+            @if (imageFileUrl() ?? imageUrl(); as src) {
+              <div class="custom-photo">
+                <img [src]="src" alt="Design photo" />
+                <div class="custom-photo__actions">
+                  <label class="upload__change">
+                    Change
+                    <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onFileChosen($event)" hidden [disabled]="closedOrder()" />
+                  </label>
+                  <button type="button" class="upload__remove" (click)="removeImage()" [disabled]="saving() || closedOrder()">Remove</button>
+                </div>
+              </div>
+            } @else {
+              <label class="upload">
+                <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onFileChosen($event)" hidden [disabled]="closedOrder()" />
+                <span><strong>Choose a photo</strong></span>
+                <span class="upload__hint">JPG, PNG or WebP, up to 5 MB</span>
+              </label>
+            }
+          </div>
+          <label class="field">
+            <span class="field__label">Price of the cake (₫) {{ status() === 'Pending' ? '' : '*' }}</span>
+            <input type="number" min="1000" step="1000" formControlName="customPrice" placeholder="e.g. 950000" />
+            <span class="custom-hint">Needed before you confirm the order. The delivery fee is added on top.</span>
+          </label>
+        </div>
+      </fieldset>
+      } @else {
       <fieldset>
         <legend>Items</legend>
         <div formArrayName="items" class="items">
@@ -155,6 +196,7 @@
         </div>
         <button type="button" class="btn btn--ghost add-item" (click)="addItem()" [disabled]="closedOrder()">+ Add another item</button>
       </fieldset>
+      }
 
       <label class="field">
         <span class="field__label">Note</span>
@@ -177,7 +219,7 @@
       <footer class="modal__footer">
         <button type="button" class="btn btn--ghost" (click)="closed.emit()" [disabled]="saving()">Cancel</button>
         <button type="submit" class="btn btn--forest" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : editing() ? 'Save changes' : 'Save' }}
+          {{ uploading() ? 'Uploading photo…' : saving() ? 'Saving…' : editing() ? 'Save changes' : 'Save' }}
         </button>
       </footer>
     </form>

@@ -10,7 +10,7 @@ namespace Amoretto.Api.Controllers.Admin;
 
 [ApiController]
 [Route("api/admin/orders")]
-public class AdminOrdersController(IOrderService orders) : ControllerBase
+public class AdminOrdersController(IOrderService orders, IImageUploadService images) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = PermissionCodes.OrdersView)]
@@ -49,6 +49,19 @@ public class AdminOrdersController(IOrderService orders) : ControllerBase
     [Authorize(Policy = PermissionCodes.OrdersCancel)]
     public async Task<ActionResult<OrderDto>> Cancel(Guid id, CancelOrderRequest request, CancellationToken ct) =>
         Ok(await orders.CancelAsync(id, request, User.GetAccountId(), ct));
+
+    /// <summary>Uploads a photo of how a custom cake will look. Returns its URL for the order's CustomImageUrl.</summary>
+    [HttpPost("images")]
+    [Authorize(Policy = PermissionCodes.OrdersUpdate)]
+    [RequestSizeLimit(ImageUploadService.MaxBytes + 64 * 1024)]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ImageUploadResult>> UploadImage(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null) return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Request not allowed", detail: "Please choose an image to upload.");
+        await using var stream = file.OpenReadStream();
+        var path = await images.SaveCustomCakeImageAsync(stream, file.Length, ct);
+        return Created(path, new ImageUploadResult($"{Request.Scheme}://{Request.Host}{Request.PathBase}{path}"));
+    }
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = PermissionCodes.OrdersDelete)]
