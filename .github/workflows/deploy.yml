@@ -59,9 +59,10 @@ jobs:
 
           # The free database pauses when idle and can take about a minute to wake up.
           for i in $(seq 1 6); do
-            if sqlcmd -S "tcp:$SQL_SERVER,1433" -d "$SQL_DATABASE" -U "$SQL_USER" -N true -l 60 -Q "SET NOCOUNT ON; SELECT 1;" > /dev/null; then
+            if output=$(sqlcmd -S "tcp:$SQL_SERVER,1433" -d "$SQL_DATABASE" -U "$SQL_USER" -N true -l 60 -Q "SET NOCOUNT ON; SELECT 1;" 2>&1); then
               break
             fi
+            echo "$output"
             if [ "$i" = "6" ]; then
               echo "::error::Could not connect to the database. Check the secrets and the SQL server's firewall (Allow Azure services)."
               exit 1
