@@ -5,11 +5,11 @@ Two workflows live in `.github/workflows`:
 | Workflow | Runs when | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | Every pull request into `main`, or by hand | Builds the backend in Release, fails if any NuGet package has a known vulnerability, runs the frontend unit tests and makes a production build of the site. |
-| `deploy.yml` (**Deploy to Azure**) | Every push to `main` (so, every merged pull request), or by hand from the Actions tab | Runs CI first. If it passes, deploys the API to App Service `amoretto-api-b6dn` and the website to Static Web Apps `amoretto-bakery-web`, then checks that both respond. |
+| `deploy.yml` (**Deploy to Azure**) | Every push to `main` (so, every merged pull request), or by hand from the Actions tab | Runs CI first. If it passes, runs the database migration scripts, then deploys the API to App Service `amoretto-api-b6dn`, then the website to Static Web Apps `amoretto-bakery-web`, checking that each one responds. |
 
-Both deploy jobs use the GitHub environment **production**. Add yourself as a required reviewer on it (step 4) if you want every deploy to wait for your click.
+All three jobs use the GitHub environment **production**. Add yourself as a required reviewer on it (step 4) if you want every deploy to wait for your click.
 
-The pipeline doesn't touch the database or the App Service settings. Database changes (for example a new permission) are still run by hand, before merging the code that needs them.
+The pipeline updates the database schema with the scripts in `database/migrations` (see [Database migrations](#database-migrations)). It doesn't change the App Service settings.
 
 ## One-time setup
 
@@ -59,6 +59,8 @@ az role assignment create --assignee-object-id $spId --assignee-principal-type S
    | `AZURE_TENANT_ID` | from the output above |
    | `AZURE_SUBSCRIPTION_ID` | from the output above |
    | `AZURE_STATIC_WEB_APPS_API_TOKEN` | the Static Web App's deployment token (see below) |
+   | `AZURE_SQL_USER` | the SQL login the migrations run as: `amorettoadmin` |
+   | `AZURE_SQL_PASSWORD` | that login's password, from Key Vault `kv-amoretto-b6dn` (see below) |
 
    Get the deployment token without printing it on screen:
 
@@ -67,6 +69,14 @@ az role assignment create --assignee-object-id $spId --assignee-principal-type S
    ```
 
    Paste it into the secret, then clear the clipboard.
+
+   Copy the SQL password the same way:
+
+   ```powershell
+   az keyvault secret show --vault-name kv-amoretto-b6dn -n SqlAdminPassword --query value -o tsv | Set-Clipboard
+   ```
+
+   The migrations connect through the SQL server's **Allow Azure services** firewall rule (`AllowAzureServices`), which GitHub's runners fall under. Keep that rule, or the migration job can't connect.
 
 6. Optional, recommended: in **Settings → Branches**, add a rule for `main` that requires the **Backend build** and **Frontend tests and build** checks to pass before merging.
 
@@ -77,9 +87,19 @@ az role assignment create --assignee-object-id $spId --assignee-principal-type S
 
 The run page shows each step. If the API check times out, the free database is probably still waking up (it can take about a minute); run the workflow again.
 
+## Database migrations
+
+Schema changes go in `database/migrations` as `.sql` files named `YYYY-MM-DD-what-it-does.sql`, for example `2026-12-13-custom-orders.sql`.
+
+- Every deploy runs **all** of them, in name order, before the new API goes live. So the database is always ready for the code that needs it.
+- Because they run every time, each script must be safe to run again: check before changing anything (`IF COL_LENGTH(...) IS NULL`, `IF OBJECT_ID(...) IS NULL`, `IF NOT EXISTS (...)`).
+- Also update `database/AmorettoBakery.sql`, so a new database gets the same schema.
+- If a script fails, the run stops there and the API and website are not deployed. Fix the script in a new pull request.
+- The scripts run with `sqlcmd`, so `GO` lines work. They also work in the Azure portal's Query editor if you write them as one batch without `GO`.
+
 ## Rolling back
 
-Revert the pull request on GitHub and merge the revert. The pipeline deploys the previous version.
+Revert the pull request on GitHub and merge the revert. The pipeline deploys the previous version. Database changes are not undone: the migrations only add things, and the older code ignores new columns.
 
 ## Good to know
 
