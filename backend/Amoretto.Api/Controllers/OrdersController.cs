@@ -28,6 +28,22 @@ public class OrdersController(IOrderService orders) : ControllerBase
         return StatusCode(StatusCodes.Status201Created, order);
     }
 
+    [HttpPost("custom")]
+    public async Task<ActionResult<OrderDto>> PlaceCustom(CustomOrderRequest request, CancellationToken ct)
+    {
+        var order = await orders.PlaceCustomAsync(User.GetAccountId(), request, ct);
+        return CreatedAtAction(nameof(Get), new { orderCode = order.OrderCode }, order);
+    }
+
+    [HttpPost("custom/guest")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.GuestOrders)]
+    public async Task<ActionResult<OrderDto>> PlaceCustomAsGuest(CustomOrderRequest request, CancellationToken ct)
+    {
+        var order = await orders.PlaceCustomAsGuestAsync(request, ct);
+        return StatusCode(StatusCodes.Status201Created, order);
+    }
+
     [HttpPost("lookup")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.OrderLookup)]

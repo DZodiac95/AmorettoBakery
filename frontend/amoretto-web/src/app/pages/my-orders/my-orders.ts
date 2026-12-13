@@ -51,7 +51,6 @@ export class MyOrders implements OnInit {
   protected readonly customers = inject(CustomerAuthService);
 
   protected readonly steps = STEPS;
-  protected readonly statusText = STATUS_TEXT;
 
   protected readonly orders = signal<TrackedOrder[] | null>(null);
   protected readonly loading = signal(false);
@@ -113,6 +112,15 @@ export class MyOrders implements OnInit {
       next: (detail) => this.update(order, { detail, loading: false }),
       error: () => this.update(order, { loading: false, open: false }),
     });
+  }
+
+  statusLine(order: OrderSummary): string {
+    if (order.isCustom && order.status === 'Pending') {
+      return order.customPrice == null
+        ? "We've received your request. Our baker is designing your cake and will call you with the price and delivery date."
+        : 'Your cake design and price are ready below. We will call you to confirm.';
+    }
+    return STATUS_TEXT[order.status];
   }
 
   stepState(order: OrderSummary, index: number): 'done' | 'current' | 'todo' {

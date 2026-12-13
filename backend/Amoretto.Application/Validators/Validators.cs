@@ -69,6 +69,22 @@ public class PlaceOrderRequestValidator : AbstractValidator<PlaceOrderRequest>
     }
 }
 
+public class CustomOrderRequestValidator : AbstractValidator<CustomOrderRequest>
+{
+    public CustomOrderRequestValidator()
+    {
+        RuleFor(x => x.RecipientName).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.RecipientPhone).NotEmpty().Matches(@"^\+?[0-9 ]{9,20}$").WithMessage("Enter a valid phone number.");
+        RuleFor(x => x.DeliveryAddress).NotEmpty().MaximumLength(300);
+        RuleFor(x => x.District).MaximumLength(50);
+        RuleFor(x => x.DeliveryTimeSlot).MaximumLength(20);
+        RuleFor(x => x.Description).NotEmpty().WithMessage("Describe the cake you'd like.")
+            .MaximumLength(1000).WithMessage("Please keep the description under 1000 characters.");
+        RuleFor(x => x.Note).MaximumLength(500);
+        RuleFor(x => x.PaymentMethod).IsInEnum();
+    }
+}
+
 public class OrderSearchQueryValidator : AbstractValidator<OrderSearchQuery>
 {
     public OrderSearchQueryValidator()

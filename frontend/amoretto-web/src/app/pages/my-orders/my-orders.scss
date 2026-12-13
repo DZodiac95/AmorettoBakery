@@ -277,7 +277,64 @@
   }
 }
 
+.track__custom {
+  justify-self: start;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: #fdf0d9;
+  color: #8a5a12;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+.track__total--pending {
+  font-size: 0.92rem;
+  color: #8a5a12;
+}
+
+.track__custom-box {
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  border: 1px solid #ece6d3;
+
+  p {
+    margin: 0.3rem 0 0;
+    white-space: pre-line;
+  }
+}
+
+.track__custom-label {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--forest-soft);
+}
+
+.track__design {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+
+  img {
+    width: 140px;
+    height: 140px;
+    object-fit: cover;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 560px) {
+  .track__design {
+    flex-direction: column;
+
+    img {
+      width: 100%;
+      height: auto;
+    }
+  }
+
   .track__card {
     padding: 1.4rem 1.1rem;
   }

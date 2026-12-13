@@ -14,6 +14,8 @@ export interface OrderSummary {
   paymentMethod?: PaymentMethod;
   paymentStatus: PaymentStatus;
   createdAt: string;
+  isCustom?: boolean;
+  customPrice?: number | null;
 }
 
 export interface NewOrderItem {
@@ -32,6 +34,11 @@ export interface NewOrder {
   note: string | null;
   paymentMethod: PaymentMethod;
   items: NewOrderItem[];
+}
+
+/** A custom cake request: the customer describes it, staff set the design, price and final date. */
+export interface NewCustomOrder extends Omit<NewOrder, 'items'> {
+  description: string;
 }
 
 export interface OrderItemDetail {
@@ -55,11 +62,19 @@ export interface OrderDetail extends Omit<NewOrder, 'items'> {
   totalAmount: number;
   createdAt: string;
   items: OrderItemDetail[];
+  isCustom: boolean;
+  customRequest: string | null;
+  customDesign: string | null;
+  customImageUrl: string | null;
+  customPrice: number | null;
 }
 
 export interface OrderUpdate extends NewOrder {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  customDesign?: string | null;
+  customImageUrl?: string | null;
+  customPrice?: number | null;
 }
 
 export interface PagedResult<T> {
@@ -104,5 +119,7 @@ export function toSummary(order: OrderDetail): OrderSummary {
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
     createdAt: order.createdAt,
+    isCustom: order.isCustom,
+    customPrice: order.customPrice,
   };
 }

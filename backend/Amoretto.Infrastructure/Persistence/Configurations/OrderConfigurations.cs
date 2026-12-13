@@ -23,6 +23,10 @@ internal class OrderConfiguration : IEntityTypeConfiguration<Order>
         e.Property(x => x.DeliveryTimeSlot).HasMaxLength(20);
         e.Property(x => x.Note).HasMaxLength(500);
         e.Property(x => x.CancelReason).HasMaxLength(300);
+        e.Property(x => x.CustomRequest).HasMaxLength(1000);
+        e.Property(x => x.CustomDesign).HasMaxLength(1000);
+        e.Property(x => x.CustomImageUrl).HasMaxLength(500);
+        e.Property(x => x.CustomPrice).HasPrecision(12, 0);
 
         e.Property(x => x.Subtotal).HasPrecision(12, 0);
         e.Property(x => x.DeliveryFee).HasPrecision(12, 0);

@@ -30,6 +30,13 @@ export class OrderService {
     return this.http.delete<void>(`${environment.apiUrl}/admin/orders/${id}`);
   }
 
+  /** Uploads a photo of a custom cake's design and returns its URL. */
+  uploadImage(file: File): Observable<string> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ url: string }>(`${environment.apiUrl}/admin/orders/images`, body).pipe(map((r) => r.url));
+  }
+
   createOrder(order: NewOrder): Observable<OrderSummary> {
     return this.http.post<OrderSummary>(`${environment.apiUrl}/admin/orders`, order);
   }

@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { NewOrder, OrderDetail, OrderSummary } from '../models/order';
+import { NewCustomOrder, NewOrder, OrderDetail, OrderSummary } from '../models/order';
 import { CustomerAuthService } from './customer-auth.service';
 
 @Injectable({ providedIn: 'root' })
@@ -16,6 +16,15 @@ export class ShopOrderService {
       return this.http.post<OrderDetail>(`${environment.apiUrl}/orders`, order, { headers: this.authHeaders(token) });
     }
     return this.http.post<OrderDetail>(`${environment.apiUrl}/orders/guest`, order);
+  }
+
+  /** A custom cake request. Staff set the design, price and final delivery date later. */
+  placeCustomOrder(order: NewCustomOrder): Observable<OrderDetail> {
+    const token = this.customers.token();
+    if (token) {
+      return this.http.post<OrderDetail>(`${environment.apiUrl}/orders/custom`, order, { headers: this.authHeaders(token) });
+    }
+    return this.http.post<OrderDetail>(`${environment.apiUrl}/orders/custom/guest`, order);
   }
 
   /** The signed-in customer's orders, newest first. */

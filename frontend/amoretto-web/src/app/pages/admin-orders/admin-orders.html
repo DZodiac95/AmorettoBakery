@@ -74,6 +74,9 @@
                   }
                   <td>
                     <span class="orders__code">{{ order.orderCode }}</span>
+                    @if (order.isCustom) {
+                      <span class="orders__custom">Custom cake</span>
+                    }
                     <span class="orders__sub">{{ order.createdAt | date: 'dd/MM HH:mm' }}</span>
                   </td>
                   <td>
@@ -86,7 +89,13 @@
                     <span>{{ order.deliveryDate | date: 'EEE dd/MM/yyyy' }}</span>
                     <span class="orders__sub">{{ order.deliveryTimeSlot ?? 'Any time' }}</span>
                   </td>
-                  <td class="num orders__total">{{ order.totalAmount | vnd }}</td>
+                  <td class="num orders__total">
+                    @if (order.isCustom && order.customPrice == null) {
+                      <span class="orders__quote">Needs a price</span>
+                    } @else {
+                      {{ order.totalAmount | vnd }}
+                    }
+                  </td>
                   <td>
                     <span class="pay" [class.pay--paid]="order.paymentStatus === 'Paid'">{{ order.paymentStatus }}</span>
                     <span class="orders__sub">{{ paymentLabel(order) }}</span>

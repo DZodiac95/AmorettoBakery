@@ -65,3 +65,21 @@
     color: #8a2b1f;
   }
 }
+
+.orders__custom {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: #fdf0d9;
+  color: #8a5a12;
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.orders__quote {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #8a5a12;
+}

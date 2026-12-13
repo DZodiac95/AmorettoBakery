@@ -60,9 +60,16 @@
               <div class="track__top">
                 <div>
                   <span class="track__code">{{ o.orderCode }}</span>
+                  @if (o.isCustom) {
+                    <span class="track__custom">Custom cake</span>
+                  }
                   <span class="track__meta">Placed {{ asUtc(o.createdAt) | date: 'd MMM y, HH:mm' }}</span>
                 </div>
-                <strong class="track__total">{{ o.totalAmount | vnd }}</strong>
+                @if (o.isCustom && o.customPrice == null) {
+                  <strong class="track__total track__total--pending">Price to be confirmed</strong>
+                } @else {
+                  <strong class="track__total">{{ o.totalAmount | vnd }}</strong>
+                }
               </div>
 
               @if (o.status === 'Cancelled') {
@@ -77,7 +84,7 @@
                   }
                 </ol>
               }
-              <p class="track__status">{{ statusText[o.status] }}</p>
+              <p class="track__status">{{ statusLine(o) }}</p>
               <p class="track__meta">
                 Delivery {{ o.deliveryDate | date: 'EEEE, d MMMM y' }}{{ o.deliveryTimeSlot ? ', ' + o.deliveryTimeSlot : '' }}
               </p>
@@ -91,7 +98,32 @@
                   <p class="track__meta">Loading details…</p>
                 } @else if (order.detail; as d) {
                   <div class="track__details">
+                    @if (d.isCustom) {
+                      <div class="track__custom-box">
+                        <span class="track__custom-label">Your request</span>
+                        <p>{{ d.customRequest }}</p>
+                      </div>
+                      @if (d.customDesign || d.customImageUrl) {
+                        <div class="track__custom-box track__design">
+                          @if (d.customImageUrl) {
+                            <img [src]="d.customImageUrl" alt="How your cake will look" />
+                          }
+                          <div>
+                            <span class="track__custom-label">How your cake will look</span>
+                            @if (d.customDesign) {
+                              <p>{{ d.customDesign }}</p>
+                            }
+                          </div>
+                        </div>
+                      }
+                    }
                     <ul class="track__items">
+                      @if (d.isCustom) {
+                        <li>
+                          <span>Custom cake</span>
+                          <strong>{{ d.customPrice != null ? (d.customPrice | vnd) : 'To be confirmed' }}</strong>
+                        </li>
+                      }
                       @for (item of d.items; track item.id) {
                         <li>
                           <span>
