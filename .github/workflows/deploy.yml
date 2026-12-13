@@ -16,15 +16,70 @@ env:
   AZURE_WEBAPP_NAME: amoretto-api-b6dn
   API_URL: https://amoretto-api-b6dn.azurewebsites.net/api
   SITE_URL: https://happy-sea-04c3d8700.8.azurestaticapps.net
+  SQL_SERVER: amoretto-sql-b6dn-ea.database.windows.net
+  SQL_DATABASE: AmorettoBakery
+  SQLCMD_VERSION: v1.11.0
 
 jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
 
+  migrate-database:
+    name: Update the database
+    needs: ci
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install sqlcmd
+        run: |
+          curl -fsSL "https://github.com/microsoft/go-sqlcmd/releases/download/$SQLCMD_VERSION/sqlcmd-linux-amd64.tar.bz2" \
+            | tar -xj -C "$RUNNER_TEMP" sqlcmd
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run the migration scripts
+        env:
+          SQL_USER: ${{ secrets.AZURE_SQL_USER }}
+          SQLCMDPASSWORD: ${{ secrets.AZURE_SQL_PASSWORD }}
+        run: |
+          shopt -s nullglob
+          export LC_ALL=C
+          scripts=(database/migrations/*.sql)
+          if [ ${#scripts[@]} -eq 0 ]; then
+            echo "No migration scripts to run."
+            exit 0
+          fi
+          if [ -z "$SQL_USER" ] || [ -z "$SQLCMDPASSWORD" ]; then
+            echo "::error::Add the AZURE_SQL_USER and AZURE_SQL_PASSWORD secrets (see docs/CICD.md) so the pipeline can update the database."
+            exit 1
+          fi
+
+          # The free database pauses when idle and can take about a minute to wake up.
+          for i in $(seq 1 6); do
+            if sqlcmd -S "tcp:$SQL_SERVER,1433" -d "$SQL_DATABASE" -U "$SQL_USER" -N true -l 60 -Q "SET NOCOUNT ON; SELECT 1;" > /dev/null; then
+              break
+            fi
+            if [ "$i" = "6" ]; then
+              echo "::error::Could not connect to the database. Check the secrets and the SQL server's firewall (Allow Azure services)."
+              exit 1
+            fi
+            echo "Database not ready yet (attempt $i), waiting 20 seconds..."
+            sleep 20
+          done
+
+          # Scripts run in name order on every deploy, so each one must be safe to run again.
+          for script in "${scripts[@]}"; do
+            echo "::group::$script"
+            sqlcmd -S "tcp:$SQL_SERVER,1433" -d "$SQL_DATABASE" -U "$SQL_USER" -N true -l 60 -b -i "$script"
+            echo "::endgroup::"
+          done
+
   deploy-api:
     name: Deploy API to App Service
-    needs: ci
+    needs: [ci, migrate-database]
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -68,7 +123,7 @@ jobs:
 
   deploy-web:
     name: Deploy website to Static Web Apps
-    needs: ci
+    needs: deploy-api
     runs-on: ubuntu-latest
     environment:
       name: production
