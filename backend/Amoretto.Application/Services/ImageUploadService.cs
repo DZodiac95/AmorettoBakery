@@ -7,17 +7,22 @@ public interface IImageUploadService
 {
     Task<string> SavePastryImageAsync(Stream content, long length, CancellationToken ct);
     Task<string> SaveCustomCakeImageAsync(Stream content, long length, CancellationToken ct);
+    Task<string> SaveCustomRequestImageAsync(Stream content, long length, CancellationToken ct);
 }
 
 public class ImageUploadService(IImageStorage storage) : IImageUploadService
 {
     public const long MaxBytes = 5 * 1024 * 1024;
+    public const string CustomRequestFolder = "custom-requests";
 
     public Task<string> SavePastryImageAsync(Stream content, long length, CancellationToken ct) =>
         SaveAsync(content, length, "pastries", ct);
 
     public Task<string> SaveCustomCakeImageAsync(Stream content, long length, CancellationToken ct) =>
         SaveAsync(content, length, "custom-cakes", ct);
+
+    public Task<string> SaveCustomRequestImageAsync(Stream content, long length, CancellationToken ct) =>
+        SaveAsync(content, length, CustomRequestFolder, ct);
 
     private async Task<string> SaveAsync(Stream content, long length, string folder, CancellationToken ct)
     {

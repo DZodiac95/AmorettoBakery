@@ -24,6 +24,7 @@ internal class OrderConfiguration : IEntityTypeConfiguration<Order>
         e.Property(x => x.Note).HasMaxLength(500);
         e.Property(x => x.CancelReason).HasMaxLength(300);
         e.Property(x => x.CustomRequest).HasMaxLength(1000);
+        e.Property(x => x.CustomRequestImageUrl).HasMaxLength(500);
         e.Property(x => x.CustomDesign).HasMaxLength(1000);
         e.Property(x => x.CustomImageUrl).HasMaxLength(500);
         e.Property(x => x.CustomPrice).HasPrecision(12, 0);

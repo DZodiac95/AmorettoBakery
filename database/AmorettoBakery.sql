@@ -157,6 +157,7 @@ CREATE TABLE dbo.Orders
 
     IsCustom         BIT               NOT NULL CONSTRAINT DF_Orders_IsCustom DEFAULT (0),
     CustomRequest    NVARCHAR(1000)    NULL,
+    CustomRequestImageUrl NVARCHAR(500) NULL,
     CustomDesign     NVARCHAR(1000)    NULL,
     CustomImageUrl   NVARCHAR(500)     NULL,
     CustomPrice      DECIMAL(12,0)     NULL,
@@ -182,7 +183,8 @@ CREATE TABLE dbo.Orders
     CONSTRAINT CK_Orders_PaymentStatus CHECK (PaymentStatus IN (N'Unpaid', N'Paid', N'Refunded')),
     CONSTRAINT CK_Orders_Amounts CHECK (Subtotal >= 0 AND DeliveryFee >= 0 AND DiscountAmount >= 0 AND DiscountAmount <= Subtotal + DeliveryFee),
     CONSTRAINT CK_Orders_Custom CHECK ((IsCustom = 0 AND CustomRequest IS NULL AND CustomPrice IS NULL) OR (IsCustom = 1 AND CustomRequest IS NOT NULL)),
-    CONSTRAINT CK_Orders_CustomPrice CHECK (CustomPrice IS NULL OR CustomPrice > 0)
+    CONSTRAINT CK_Orders_CustomPrice CHECK (CustomPrice IS NULL OR CustomPrice > 0),
+    CONSTRAINT CK_Orders_CustomRequestImage CHECK (IsCustom = 1 OR CustomRequestImageUrl IS NULL)
 );
 GO
 

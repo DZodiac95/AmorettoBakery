@@ -39,6 +39,8 @@ export interface NewOrder {
 /** A custom cake request: the customer describes it, staff set the design, price and final date. */
 export interface NewCustomOrder extends Omit<NewOrder, 'items'> {
   description: string;
+  /** Optional photo of the cake the customer wants, uploaded first. */
+  requestImageUrl?: string | null;
 }
 
 export interface OrderItemDetail {
@@ -67,6 +69,7 @@ export interface OrderDetail extends Omit<NewOrder, 'items'> {
   customDesign: string | null;
   customImageUrl: string | null;
   customPrice: number | null;
+  customRequestImageUrl: string | null;
 }
 
 export interface OrderUpdate extends NewOrder {

@@ -24,7 +24,7 @@ public static class MappingExtensions
         o.DeliveryDate, o.DeliveryTimeSlot, o.Note, o.Subtotal, o.DeliveryFee, o.DiscountAmount, o.TotalAmount,
         o.PaymentMethod, o.PaymentStatus, o.CreatedAt, o.CancelledAt, o.CancelReason,
         o.Items.Select(i => i.ToDto()).ToList(),
-        o.IsCustom, o.CustomRequest, o.CustomDesign, o.CustomImageUrl, o.CustomPrice);
+        o.IsCustom, o.CustomRequest, o.CustomDesign, o.CustomImageUrl, o.CustomPrice, o.CustomRequestImageUrl);
 
     public static OrderSummaryDto ToSummaryDto(this Order o) => new(
         o.Id, o.OrderCode, o.Status, o.RecipientName, o.RecipientPhone, o.DeliveryDate, o.DeliveryTimeSlot,

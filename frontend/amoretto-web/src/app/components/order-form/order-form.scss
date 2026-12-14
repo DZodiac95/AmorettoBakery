@@ -122,6 +122,23 @@
   }
 }
 
+.custom-request__photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--forest);
+
+  img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 12px;
+  }
+}
+
 .custom-hint,
 .upload__hint {
   font-size: 0.8rem;

@@ -74,7 +74,7 @@ public class OrderService(
         var order = new Order(await NewOrderCodeAsync(nowLocal, ct), consumerId, request.RecipientName,
             request.RecipientPhone, request.DeliveryAddress, request.District, request.DeliveryDate,
             request.DeliveryTimeSlot, request.Note, _options.DeliveryFee, request.PaymentMethod);
-        order.MakeCustom(request.Description);
+        order.MakeCustom(request.Description, request.RequestImageUrl);
 
         orders.Add(order);
         await unitOfWork.SaveChangesAsync(ct);

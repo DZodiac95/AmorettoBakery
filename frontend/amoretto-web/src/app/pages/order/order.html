@@ -10,6 +10,9 @@
             {{ done.recipientPhone }} with the price and the delivery date.
           </p>
           <p class="order__done-request">{{ done.customRequest }}</p>
+          @if (done.customRequestImageUrl) {
+            <img class="order__done-photo" [src]="done.customRequestImageUrl" alt="Your photo of the cake you'd like" />
+          }
         } @else {
           <h1>Your order is in</h1>
           <p class="order__lead">
@@ -92,6 +95,30 @@
               Include the occasion, size or number of guests, flavours, colours, decorations and any writing. Our baker will
               design the cake, then call you with the price and confirm the delivery date. Custom cakes need 2 days' notice.
             </p>
+            <div class="field">
+              <span class="field__label">Photo of a cake you like (optional)</span>
+              @if (requestImagePreview(); as src) {
+                <div class="custom-photo">
+                  <img [src]="src" alt="The photo you chose" />
+                  <div class="custom-photo__actions">
+                    <label class="upload__change">
+                      Change
+                      <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onRequestImageChosen($event)" hidden [disabled]="placing()" />
+                    </label>
+                    <button type="button" class="upload__remove" (click)="removeRequestImage()" [disabled]="placing()">Remove</button>
+                  </div>
+                </div>
+              } @else {
+                <label class="upload">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onRequestImageChosen($event)" hidden />
+                  <span><strong>Choose a photo</strong></span>
+                  <span class="upload__hint">A picture or sketch helps our baker. JPG, PNG or WebP, up to 5 MB</span>
+                </label>
+              }
+              @if (requestImageError(); as message) {
+                <span class="field__error">{{ message }}</span>
+              }
+            </div>
           </fieldset>
         } @else {
         <fieldset>
