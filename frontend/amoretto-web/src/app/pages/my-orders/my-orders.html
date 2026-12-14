@@ -102,6 +102,9 @@
                       <div class="track__custom-box">
                         <span class="track__custom-label">Your request</span>
                         <p>{{ d.customRequest }}</p>
+                        @if (d.customRequestImageUrl) {
+                          <img class="track__request-photo" [src]="d.customRequestImageUrl" alt="Your photo of the cake you'd like" />
+                        }
                       </div>
                       @if (d.customDesign || d.customImageUrl) {
                         <div class="track__custom-box track__design">

@@ -49,9 +49,9 @@ WHERE ur.UserId = @userId;
 - Payment method: Cash, BankTransfer. Payment status: Unpaid, Paid, Refunded.
 - `HandledByUserId` records which staff member processed the order. `CreatedByUserId` and `UpdatedByUserId` on Pastries record who changed the menu.
 
-- **Custom cakes** are orders with `IsCustom = 1`. The customer describes the cake in `CustomRequest` and picks the date they need it. Staff then set the final `DeliveryDate`, describe the look in `CustomDesign` (with an optional photo in `CustomImageUrl`) and set `CustomPrice`, which becomes the order's subtotal. Custom orders have no OrderItems. The API won't confirm a custom order until it has a price.
+- **Custom cakes** are orders with `IsCustom = 1`. The customer describes the cake in `CustomRequest`, can add a photo of the cake they have in mind (`CustomRequestImageUrl`, optional) and picks the date they need it. Staff then set the final `DeliveryDate`, describe the look in `CustomDesign` (with an optional photo in `CustomImageUrl`) and set `CustomPrice`, which becomes the order's subtotal. Custom orders have no OrderItems. The API won't confirm a custom order until it has a price.
 
-To add custom orders to an existing database, run `migrations/2026-12-13-custom-orders.sql` once.
+To add custom orders to an existing database, run `migrations/2026-12-13-custom-orders.sql`, then `migrations/2026-12-14-custom-request-image.sql`. The deploy pipeline runs every script in `migrations` on each deploy, and they are safe to run again.
 
 The 24-hour notice for birthday cakes is a business rule for the API to check, not a database constraint.
 

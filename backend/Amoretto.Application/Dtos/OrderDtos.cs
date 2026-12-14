@@ -26,7 +26,8 @@ public record CustomOrderRequest(
     string? DeliveryTimeSlot,
     string Description,
     string? Note,
-    PaymentMethod PaymentMethod);
+    PaymentMethod PaymentMethod,
+    string? RequestImageUrl = null);
 
 public record UpdateOrderRequest(
     string RecipientName,
@@ -78,7 +79,8 @@ public record OrderDto(
     string? CustomRequest,
     string? CustomDesign,
     string? CustomImageUrl,
-    decimal? CustomPrice);
+    decimal? CustomPrice,
+    string? CustomRequestImageUrl);
 
 public record OrderSummaryDto(
     Guid Id,

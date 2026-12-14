@@ -34,6 +34,8 @@ public class Order : Entity, IAuditable
     public bool IsCustom { get; private set; }
     /// <summary>What the customer asked for.</summary>
     public string? CustomRequest { get; private set; }
+    /// <summary>Optional photo from the customer showing the cake they want.</summary>
+    public string? CustomRequestImageUrl { get; private set; }
     /// <summary>How the cake will look, set by staff.</summary>
     public string? CustomDesign { get; private set; }
     public string? CustomImageUrl { get; private set; }
@@ -80,12 +82,13 @@ public class Order : Entity, IAuditable
         RecalculateTotals();
     }
 
-    public void MakeCustom(string request)
+    public void MakeCustom(string request, string? requestImageUrl = null)
     {
         if (_items.Count > 0) throw new DomainException("A custom order can't also have menu items.");
         if (string.IsNullOrWhiteSpace(request)) throw new DomainException("Describe the cake you'd like.");
         IsCustom = true;
         CustomRequest = request.Trim();
+        CustomRequestImageUrl = string.IsNullOrWhiteSpace(requestImageUrl) ? null : requestImageUrl.Trim();
         RecalculateTotals();
     }
 

@@ -121,6 +121,12 @@
         <div class="custom-request">
           <span class="field__label">The customer asked for</span>
           <p>{{ original()?.customRequest }}</p>
+          @if (original()?.customRequestImageUrl; as photo) {
+            <a class="custom-request__photo" [href]="photo" target="_blank" rel="noopener">
+              <img [src]="photo" alt="The customer's photo of the cake they want" />
+              <span>Customer's photo (opens full size)</span>
+            </a>
+          }
         </div>
         <label class="field">
           <span class="field__label">How the cake will look</span>

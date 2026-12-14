@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { Observable, catchError, of, switchMap } from 'rxjs';
 import { DELIVERY_FEE, NewCustomOrder, NewOrder, OrderDetail, PAYMENT_METHODS, PaymentMethod, TIME_SLOTS } from '../../models/order';
+import { MAX_IMAGE_BYTES } from '../../components/pastry-form/pastry-form';
 import { Pastry } from '../../models/pastry';
 import { VndPipe } from '../../pipes/vnd.pipe';
 import { apiErrorMessage } from '../../services/api-error';
@@ -28,6 +29,8 @@ function earliestCustomDate(): string {
   return isoDate(new Date(Date.now() + CUSTOM_NOTICE_DAYS * 86_400_000));
 }
 
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 export type OrderKind = 'menu' | 'custom';
 
 @Component({
@@ -36,7 +39,7 @@ export type OrderKind = 'menu' | 'custom';
   templateUrl: './order.html',
   styleUrl: './order.scss',
 })
-export class Order implements OnInit {
+export class Order implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly shop = inject(ShopOrderService);
   private readonly router = inject(Router);
@@ -75,6 +78,11 @@ export class Order implements OnInit {
   protected readonly placing = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly placed = signal<OrderDetail | null>(null);
+
+  /** Optional photo of the cake the customer wants, uploaded when the request is sent. */
+  protected readonly requestImage = signal<File | null>(null);
+  protected readonly requestImagePreview = signal<string | null>(null);
+  protected readonly requestImageError = signal<string | null>(null);
 
   protected readonly form = this.fb.group({
     recipientName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -140,6 +148,41 @@ export class Order implements OnInit {
     return pastry ? `/order?pastry=${encodeURIComponent(pastry)}` : '/order';
   }
 
+  ngOnDestroy(): void {
+    this.releasePreview();
+  }
+
+  onRequestImageChosen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      this.requestImageError.set('Please choose a JPG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.requestImageError.set('The photo is too large. Please choose one under 5 MB.');
+      return;
+    }
+    this.requestImageError.set(null);
+    this.releasePreview();
+    this.requestImage.set(file);
+    this.requestImagePreview.set(URL.createObjectURL(file));
+  }
+
+  removeRequestImage(): void {
+    this.releasePreview();
+    this.requestImage.set(null);
+    this.requestImageError.set(null);
+  }
+
+  private releasePreview(): void {
+    const url = this.requestImagePreview();
+    if (url) URL.revokeObjectURL(url);
+    this.requestImagePreview.set(null);
+  }
+
   continueAsGuest(): void {
     this.guest.set(true);
   }
@@ -172,9 +215,19 @@ export class Order implements OnInit {
       note: value.note.trim() || null,
       paymentMethod: value.paymentMethod,
     };
+    const photo = this.requestImage();
+    const requestImageUrl$: Observable<string | null> = photo ? this.shop.uploadRequestImage(photo) : of(null);
     const request =
       this.kind() === 'custom'
-        ? this.shop.placeCustomOrder({ ...details, description: value.description.trim() } satisfies NewCustomOrder)
+        ? requestImageUrl$.pipe(
+            switchMap((requestImageUrl) =>
+              this.shop.placeCustomOrder({
+                ...details,
+                description: value.description.trim(),
+                requestImageUrl,
+              } satisfies NewCustomOrder),
+            ),
+          )
         : this.shop.placeOrder({
             ...details,
             items: value.items.map((item) => ({
@@ -196,7 +249,7 @@ export class Order implements OnInit {
         this.placing.set(false);
         this.error.set(
           err instanceof HttpErrorResponse && err.status === 429
-            ? 'Too many orders were placed from this device in a short time. Please wait a few minutes, or call us to order.'
+            ? 'Too many orders or photos were sent from this device in a short time. Please wait a few minutes, or call us to order.'
             : apiErrorMessage(err, 'We could not place your order right now. Please try again in a moment.'),
         );
       },
@@ -213,6 +266,7 @@ export class Order implements OnInit {
 
   orderAgain(): void {
     this.placed.set(null);
+    this.removeRequestImage();
     this.items.clear();
     this.items.push(this.newItem());
     this.form.patchValue({ note: '', description: '', deliveryDate: this.minDate() });

@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { NewCustomOrder, NewOrder, OrderDetail, OrderSummary } from '../models/order';
 import { CustomerAuthService } from './customer-auth.service';
@@ -25,6 +25,13 @@ export class ShopOrderService {
       return this.http.post<OrderDetail>(`${environment.apiUrl}/orders/custom`, order, { headers: this.authHeaders(token) });
     }
     return this.http.post<OrderDetail>(`${environment.apiUrl}/orders/custom/guest`, order);
+  }
+
+  /** Uploads a photo of the cake the customer wants. Returns its URL for `requestImageUrl`. */
+  uploadRequestImage(file: File): Observable<string> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ url: string }>(`${environment.apiUrl}/orders/custom/images`, body).pipe(map((r) => r.url));
   }
 
   /** The signed-in customer's orders, newest first. */

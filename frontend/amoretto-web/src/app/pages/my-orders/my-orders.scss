@@ -311,6 +311,15 @@
   color: var(--forest-soft);
 }
 
+.track__request-photo {
+  display: block;
+  width: 140px;
+  height: 140px;
+  margin-top: 0.75rem;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
 .track__design {
   display: flex;
   gap: 1rem;

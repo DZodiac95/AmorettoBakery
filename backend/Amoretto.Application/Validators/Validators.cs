@@ -1,4 +1,5 @@
 using Amoretto.Application.Dtos;
+using Amoretto.Application.Services;
 using FluentValidation;
 
 namespace Amoretto.Application.Validators;
@@ -80,6 +81,11 @@ public class CustomOrderRequestValidator : AbstractValidator<CustomOrderRequest>
         RuleFor(x => x.DeliveryTimeSlot).MaximumLength(20);
         RuleFor(x => x.Description).NotEmpty().WithMessage("Describe the cake you'd like.")
             .MaximumLength(1000).WithMessage("Please keep the description under 1000 characters.");
+        RuleFor(x => x.RequestImageUrl)
+            .MaximumLength(500)
+            .Matches(@"^https?://[^/\s?#]+(/[^\s?#]*)?/uploads/" + ImageUploadService.CustomRequestFolder + @"/[0-9a-f]{32}\.(jpg|png|webp)$")
+            .WithMessage("Please upload the photo again.")
+            .When(x => !string.IsNullOrEmpty(x.RequestImageUrl));
         RuleFor(x => x.Note).MaximumLength(500);
         RuleFor(x => x.PaymentMethod).IsInEnum();
     }
