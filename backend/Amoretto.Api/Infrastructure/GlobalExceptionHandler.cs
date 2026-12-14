@@ -1,3 +1,4 @@
+using Amoretto.Application.Assistant;
 using Amoretto.Domain.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
@@ -23,10 +24,11 @@ public class GlobalExceptionHandler(IProblemDetailsService problemDetails, ILogg
             AuthenticationFailedException => Problem(StatusCodes.Status401Unauthorized, "Sign-in failed", exception.Message),
             DomainException => Problem(StatusCodes.Status400BadRequest, "Request not allowed", exception.Message),
             UnauthorizedAccessException => Problem(StatusCodes.Status401Unauthorized, "Unauthorized", null),
+            AssistantUnavailableException => Problem(StatusCodes.Status503ServiceUnavailable, "Assistant unavailable", exception.Message),
             _ => Problem(StatusCodes.Status500InternalServerError, "Something went wrong", null),
         };
 
-        if (problem.Status >= 500) logger.LogError(exception, "Unhandled exception");
+        if (problem.Status >= 500 && exception is not AssistantUnavailableException) logger.LogError(exception, "Unhandled exception");
 
         http.Response.StatusCode = problem.Status!.Value;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
