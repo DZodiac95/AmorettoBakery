@@ -16,6 +16,8 @@ env:
   AZURE_WEBAPP_NAME: amoretto-api-b6dn
   API_URL: https://amoretto-api-b6dn.azurewebsites.net/api
   SITE_URL: https://happy-sea-04c3d8700.8.azurestaticapps.net
+  RESOURCE_GROUP: rg-amoretto-bakery
+  SQL_SERVER_NAME: amoretto-sql-b6dn-ea
   SQL_SERVER: amoretto-sql-b6dn-ea.database.windows.net
   SQL_DATABASE: AmorettoBakery
   SQLCMD_VERSION: v1.11.0
@@ -31,8 +33,29 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # GitHub's runners aren't covered by "Allow Azure services", so let this runner's IP in for this job only.
+      - name: Open the SQL firewall for this runner
+        id: firewall
+        run: |
+          ip=$(curl -fsS --retry 3 https://api.ipify.org)
+          rule="github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          az sql server firewall-rule create -g "$RESOURCE_GROUP" -s "$SQL_SERVER_NAME" -n "$rule" \
+            --start-ip-address "$ip" --end-ip-address "$ip" -o none
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+          echo "Allowed $ip until this job ends."
 
       - name: Install sqlcmd
         run: |
@@ -64,7 +87,7 @@ jobs:
             fi
             echo "$output"
             if [ "$i" = "6" ]; then
-              echo "::error::Could not connect to the database. Check the secrets and the SQL server's firewall (Allow Azure services)."
+              echo "::error::Could not connect to the database. Check the AZURE_SQL_USER and AZURE_SQL_PASSWORD secrets and the firewall step above."
               exit 1
             fi
             echo "Database not ready yet (attempt $i), waiting 20 seconds..."
@@ -77,6 +100,10 @@ jobs:
             sqlcmd -S "tcp:$SQL_SERVER,1433" -d "$SQL_DATABASE" -U "$SQL_USER" -N true -l 60 -b -i "$script"
             echo "::endgroup::"
           done
+
+      - name: Close the SQL firewall again
+        if: always() && steps.firewall.outputs.rule != ''
+        run: az sql server firewall-rule delete -g "$RESOURCE_GROUP" -s "$SQL_SERVER_NAME" -n "${{ steps.firewall.outputs.rule }}" -o none
 
   deploy-api:
     name: Deploy API to App Service

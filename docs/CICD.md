@@ -43,6 +43,20 @@ Remove-Item credential.json
 $scope = az webapp show -g $rg -n $app --query id -o tsv
 az role assignment create --assignee-object-id $spId --assignee-principal-type ServicePrincipal --role 'Website Contributor' --scope $scope
 
+# 3b. Allow it to add and remove firewall rules on the SQL server, and nothing else (for the database migrations)
+$sqlScope = az sql server show -g $rg -n amoretto-sql-b6dn-ea --query id -o tsv
+@"
+{
+  "Name": "Amoretto SQL Firewall Editor",
+  "Description": "Add and remove firewall rules on the Amoretto SQL server.",
+  "Actions": ["Microsoft.Sql/servers/read", "Microsoft.Sql/servers/firewallRules/*"],
+  "AssignableScopes": ["$sqlScope"]
+}
+"@ | Set-Content firewall-role.json
+az role definition create --role-definition firewall-role.json
+Remove-Item firewall-role.json
+az role assignment create --assignee-object-id $spId --assignee-principal-type ServicePrincipal --role 'Amoretto SQL Firewall Editor' --scope $sqlScope
+
 # Values for the GitHub secrets below (these three are identifiers, not passwords)
 "AZURE_CLIENT_ID=$appId"; "AZURE_TENANT_ID=$tenant"; "AZURE_SUBSCRIPTION_ID=$sub"
 ```
@@ -76,7 +90,7 @@ az role assignment create --assignee-object-id $spId --assignee-principal-type S
    az keyvault secret show --vault-name kv-amoretto-b6dn -n SqlAdminPassword --query value -o tsv | Set-Clipboard
    ```
 
-   The migrations connect through the SQL server's **Allow Azure services** firewall rule (`AllowAzureServices`), which GitHub's runners fall under. Keep that rule, or the migration job can't connect.
+   GitHub's runners are **not** covered by the SQL server's **Allow Azure services** rule. So the migration job signs in to Azure, adds a firewall rule for its own IP address (named `github-<run id>-<attempt>`), and deletes it again when the job ends, even if the job fails. This needs the **Amoretto SQL Firewall Editor** role from step 3b, which can only read the server and change its firewall rules. (The built-in **SQL Server Contributor** role also works, but it could delete databases too.) If a run is cancelled mid-way and leaves a `github-...` rule behind, delete it in the portal under the SQL server's **Networking** page.
 
 6. Optional, recommended: in **Settings → Branches**, add a rule for `main` that requires the **Backend build** and **Frontend tests and build** checks to pass before merging.
 
