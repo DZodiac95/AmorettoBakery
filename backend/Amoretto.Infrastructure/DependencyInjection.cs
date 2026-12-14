@@ -1,5 +1,7 @@
 using Amoretto.Application.Abstractions;
+using Amoretto.Application.Assistant;
 using Amoretto.Domain.Repositories;
+using Amoretto.Infrastructure.Assistant;
 using Amoretto.Infrastructure.Configuration;
 using Amoretto.Infrastructure.Persistence;
 using Amoretto.Infrastructure.Repositories;
@@ -41,6 +43,10 @@ public static class DependencyInjection
 
         services.Configure<ImageStorageOptions>(configuration.GetSection(ImageStorageOptions.SectionName));
         services.AddSingleton<IImageStorage, LocalImageStorage>();
+
+        services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
+        services.AddSingleton<AnthropicClientProvider>();
+        services.AddScoped<IAssistantService, ClaudeAssistantService>();
         return services;
     }
 }

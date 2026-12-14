@@ -2,13 +2,14 @@ import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AssistantChat } from './components/assistant-chat/assistant-chat';
 import { SiteHeader } from './components/site-header/site-header';
 import { Toaster } from './components/toaster/toaster';
 import { Visit } from './components/visit/visit';
 
 @Component({
   selector: 'app-root',
-  imports: [SiteHeader, RouterOutlet, Visit, Toaster],
+  imports: [AssistantChat, SiteHeader, RouterOutlet, Visit, Toaster],
   template: `
     <app-site-header />
     <main>
@@ -16,6 +17,7 @@ import { Visit } from './components/visit/visit';
     </main>
     @if (!isAdmin()) {
       <app-visit />
+      <app-assistant-chat />
     }
     <app-toaster />
   `,
