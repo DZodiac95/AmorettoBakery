@@ -99,4 +99,83 @@ describe('Assistant chat', () => {
     expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'last question' });
     http.match(url).forEach((r) => r.flush({ reply: 'ok' }));
   });
+  const draft = {
+    order: {
+      recipientName: 'Lan',
+      recipientPhone: '0912345678',
+      deliveryAddress: '12 Hang Bac',
+      district: 'Hoan Kiem',
+      deliveryDate: '2026-12-20',
+      deliveryTimeSlot: '14:00-16:00',
+      note: null,
+      paymentMethod: 'Cash',
+      items: [{ pastryId: 'p1', quantity: 2, cakeMessage: 'Happy birthday' }],
+    },
+    lines: [{ pastryId: 'p1', name: 'Matcha mousse', quantity: 2, unitPrice: 450000, lineTotal: 900000, cakeMessage: 'Happy birthday' }],
+    subtotal: 900000,
+    deliveryFee: 30000,
+    total: 930000,
+  };
+
+  it('shows an order the assistant prepared and places it only when the customer presses Place order', () => {
+    const { fixture, el } = open();
+    ask(fixture, el, 'I want 2 matcha mousses');
+    http.expectOne(url).flush({ reply: 'Here is your order.', orderDraft: draft });
+    fixture.detectChanges();
+
+    const card = el.querySelector('.order-card') as HTMLElement;
+    expect(card.textContent).toContain('2 × Matcha mousse');
+    expect(card.textContent).toContain('Happy birthday');
+    expect(card.textContent).toContain('12 Hang Bac, Hoan Kiem');
+    expect(card.textContent?.replace(/\s/g, ' ')).toContain('930.000');
+    http.expectNone(`${environment.apiUrl}/orders/guest`);
+
+    (card.querySelector('.order-card__place') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const place = http.expectOne(`${environment.apiUrl}/orders/guest`);
+    expect(place.request.body).toEqual(draft.order);
+    place.flush({ orderCode: 'AMO-20261215-ABCD' });
+    fixture.detectChanges();
+    expect(card.querySelector('.order-card__done')?.textContent).toContain('AMO-20261215-ABCD');
+    expect(card.querySelector('.order-card__place')).toBeNull();
+
+    // The assistant is told the order was placed.
+    ask(fixture, el, 'Thanks!');
+    const next = http.expectOne(url);
+    expect(next.request.body.messages[1]).toEqual({
+      role: 'assistant',
+      content: 'Here is your order.\n\n[Order AMO-20261215-ABCD placed]',
+    });
+    next.flush({ reply: 'You are welcome!' });
+  });
+
+  it('shows why an order could not be placed and lets the customer try again', () => {
+    const { fixture, el } = open();
+    ask(fixture, el, 'Order please');
+    http.expectOne(url).flush({ reply: 'Here is your order.', orderDraft: draft });
+    fixture.detectChanges();
+    (el.querySelector('.order-card__place') as HTMLButtonElement).click();
+    http
+      .expectOne(`${environment.apiUrl}/orders/guest`)
+      .flush({ detail: "'Matcha mousse' is not available right now." }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+    expect(el.querySelector('.order-card__error')?.textContent).toContain('not available');
+    expect((el.querySelector('.order-card__place') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('only offers Place order on the newest summary', () => {
+    sessionStorage.setItem(
+      'amoretto.assistant-chat',
+      JSON.stringify([
+        { role: 'user', content: 'Order' },
+        { role: 'assistant', content: 'First version', orderDraft: draft },
+        { role: 'user', content: 'Make it 3' },
+        { role: 'assistant', content: 'Updated', orderDraft: { ...draft, total: 1380000 } },
+      ]),
+    );
+    const { el } = open();
+    expect(el.querySelectorAll('.order-card').length).toBe(2);
+    expect(el.querySelectorAll('.order-card__place').length).toBe(1);
+    expect(el.querySelectorAll('.order-card')[1].querySelector('.order-card__place')).not.toBeNull();
+  });
 });

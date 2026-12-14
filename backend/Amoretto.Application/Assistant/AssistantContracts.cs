@@ -1,3 +1,4 @@
+using Amoretto.Application.Dtos;
 using FluentValidation;
 
 namespace Amoretto.Application.Assistant;
@@ -8,7 +9,11 @@ public record AssistantChatMessage(string Role, string Content);
 /// <summary>The visible conversation so far; the last message is the customer's new question.</summary>
 public record AssistantChatRequest(IReadOnlyList<AssistantChatMessage> Messages);
 
-public record AssistantChatResponse(string Reply);
+/// <summary>
+/// The assistant's reply. OrderDraft is set when the assistant prepared an order: the website shows it as a
+/// summary card, and the order is only placed when the customer presses Place order there.
+/// </summary>
+public record AssistantChatResponse(string Reply, OrderPreview? OrderDraft = null);
 
 public interface IAssistantService
 {

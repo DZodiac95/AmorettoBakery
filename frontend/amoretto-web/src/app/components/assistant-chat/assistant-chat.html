@@ -15,8 +15,53 @@
 
     <div class="chat__log" #log aria-live="polite">
       <p class="chat__msg chat__msg--assistant">{{ greeting }}</p>
-      @for (m of messages(); track $index) {
+      @for (m of messages(); track $index; let i = $index) {
         <p class="chat__msg" [class.chat__msg--user]="m.role === 'user'" [class.chat__msg--assistant]="m.role === 'assistant'">{{ m.content }}</p>
+        @if (m.orderDraft; as draft) {
+          <div class="order-card" [class.is-placed]="m.placedOrderCode">
+            <strong class="order-card__title">Your order</strong>
+            <ul class="order-card__lines">
+              @for (line of draft.lines; track $index) {
+                <li>
+                  <span>{{ line.quantity }} × {{ line.name }}</span>
+                  <span>{{ line.lineTotal | vnd }}</span>
+                  @if (line.cakeMessage) {
+                    <em class="order-card__message">On the cake: “{{ line.cakeMessage }}”</em>
+                  }
+                </li>
+              }
+              <li class="order-card__fee"><span>Delivery</span><span>{{ draft.deliveryFee | vnd }}</span></li>
+              <li class="order-card__total"><span>Total</span><span>{{ draft.total | vnd }}</span></li>
+            </ul>
+            <dl class="order-card__details">
+              <dt>For</dt><dd>{{ draft.order.recipientName }}, {{ draft.order.recipientPhone }}</dd>
+              <dt>To</dt><dd>{{ draft.order.deliveryAddress }}@if (draft.order.district) {, {{ draft.order.district }}}</dd>
+              <dt>When</dt><dd>{{ draft.order.deliveryDate }}@if (draft.order.deliveryTimeSlot) {, {{ draft.order.deliveryTimeSlot }}}</dd>
+              <dt>Pay</dt><dd>{{ draft.order.paymentMethod === 'Cash' ? 'Cash on delivery' : 'Bank transfer' }}</dd>
+              @if (draft.order.note) {
+                <dt>Note</dt><dd>{{ draft.order.note }}</dd>
+              }
+            </dl>
+            @if (m.placedOrderCode) {
+              <p class="order-card__done" role="status">
+                Order <strong>{{ m.placedOrderCode }}</strong> placed. We'll call to confirm it.
+                <a routerLink="/my-orders">Follow it on My orders</a>
+              </p>
+            } @else if (isLatestDraft(i)) {
+              @if (placeError(); as pe) {
+                @if (pe.index === i) {
+                  <p class="order-card__error" role="alert">{{ pe.message }}</p>
+                }
+              }
+              <button type="button" class="order-card__place" [disabled]="placing() !== null" (click)="placeOrder(i)">
+                {{ placing() === i ? 'Placing…' : 'Place order' }}
+              </button>
+              <p class="order-card__hint">Something wrong? Just tell the assistant what to change.</p>
+            } @else {
+              <p class="order-card__hint">Replaced by a newer summary below.</p>
+            }
+          </div>
+        }
       }
       @if (sending()) {
         <p class="chat__msg chat__msg--assistant chat__typing" aria-label="The assistant is typing">

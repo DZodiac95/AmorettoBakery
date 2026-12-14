@@ -1,10 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
-import { AssistantService, ChatMessage } from '../../services/assistant.service';
+import { RouterLink } from '@angular/router';
+import { VndPipe } from '../../pipes/vnd.pipe';
+import { AssistantService, ChatMessage, MAX_MESSAGE_LENGTH } from '../../services/assistant.service';
+import { apiErrorMessage } from '../../services/api-error';
+import { ShopOrderService } from '../../services/shop-order.service';
 
 /** The API keeps at most this many messages per chat, so older ones are dropped from what we send. */
 const MAX_MESSAGES = 20;
-const MAX_LENGTH = 1000;
+const MAX_LENGTH = MAX_MESSAGE_LENGTH;
 const STORAGE_KEY = 'amoretto.assistant-chat';
 
 const GREETING = "Hi! I'm the Amoretto assistant. Ask me about our cakes, prices, delivery or custom cakes.";
@@ -13,9 +17,11 @@ const GREETING = "Hi! I'm the Amoretto assistant. Ask me about our cakes, prices
   selector: 'app-assistant-chat',
   templateUrl: './assistant-chat.html',
   styleUrl: './assistant-chat.scss',
+  imports: [RouterLink, VndPipe],
 })
 export class AssistantChat {
   private readonly assistant = inject(AssistantService);
+  private readonly shop = inject(ShopOrderService);
   private readonly log = viewChild<ElementRef<HTMLElement>>('log');
   private readonly input = viewChild<ElementRef<HTMLTextAreaElement>>('input');
 
@@ -28,6 +34,9 @@ export class AssistantChat {
   protected readonly draft = signal('');
   protected readonly sending = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Index of the message whose order is being placed. */
+  protected readonly placing = signal<number | null>(null);
+  protected readonly placeError = signal<{ index: number; message: string } | null>(null);
 
   constructor() {
     // Keep the chat while the visitor moves between pages, and scroll to the newest message.
@@ -59,7 +68,12 @@ export class AssistantChat {
     this.assistant.ask(this.trimmed(history)).subscribe({
       next: (reply) => {
         this.sending.set(false);
-        this.messages.update((m) => [...m, { role: 'assistant', content: reply }]);
+        this.messages.update((m) => [
+          ...m,
+          reply.orderDraft
+            ? { role: 'assistant', content: reply.reply, orderDraft: reply.orderDraft }
+            : { role: 'assistant', content: reply.reply },
+        ]);
       },
       error: (err: unknown) => {
         this.sending.set(false);
@@ -69,6 +83,31 @@ export class AssistantChat {
         this.error.set(this.errorMessage(err));
       },
     });
+  }
+
+  /** Places the order the assistant prepared, through the same endpoint as the Order page. */
+  placeOrder(index: number): void {
+    const draft = this.messages()[index]?.orderDraft;
+    if (!draft || this.placing() !== null || this.messages()[index].placedOrderCode) return;
+    this.placing.set(index);
+    this.placeError.set(null);
+    this.shop.placeOrder(draft.order).subscribe({
+      next: (order) => {
+        this.placing.set(null);
+        this.messages.update((m) => m.map((msg, i) => (i === index ? { ...msg, placedOrderCode: order.orderCode } : msg)));
+      },
+      error: (err: unknown) => {
+        this.placing.set(null);
+        this.placeError.set({ index, message: apiErrorMessage(err, 'We couldn\'t place the order. Please try again.') });
+      },
+    });
+  }
+
+  /** Only the newest summary can be placed, so an old one isn't ordered by mistake. */
+  isLatestDraft(index: number): boolean {
+    const m = this.messages();
+    for (let i = m.length - 1; i >= 0; i--) if (m[i].orderDraft) return i === index;
+    return false;
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -81,6 +120,7 @@ export class AssistantChat {
   startOver(): void {
     this.messages.set([]);
     this.error.set(null);
+    this.placeError.set(null);
   }
 
   /** The newest messages that fit the API's limit, still starting with a customer message. */
@@ -105,7 +145,9 @@ export class AssistantChat {
       return Array.isArray(saved)
         ? saved.filter(
             (m): m is ChatMessage =>
-              (m?.role === 'user' || m?.role === 'assistant') && typeof m?.content === 'string',
+              (m?.role === 'user' || m?.role === 'assistant') &&
+              typeof m?.content === 'string' &&
+              (m.orderDraft === undefined || Array.isArray(m.orderDraft?.lines)),
           )
         : [];
     } catch {

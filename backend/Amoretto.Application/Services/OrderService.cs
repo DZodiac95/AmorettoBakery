@@ -16,6 +16,9 @@ public interface IOrderService
 {
     Task<OrderDto> PlaceAsync(Guid consumerId, PlaceOrderRequest request, CancellationToken ct = default);
     Task<OrderDto> PlaceAsGuestAsync(PlaceOrderRequest request, CancellationToken ct = default);
+
+    /// <summary>Checks an order against the same rules as placing it and prices it, without saving anything.</summary>
+    Task<OrderPreview> PreviewAsync(PlaceOrderRequest request, CancellationToken ct = default);
     Task<OrderDto> PlaceCustomAsync(Guid consumerId, CustomOrderRequest request, CancellationToken ct = default);
     Task<OrderDto> PlaceCustomAsGuestAsync(CustomOrderRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<OrderDto>> LookupAsync(OrderLookupRequest request, CancellationToken ct = default);
@@ -100,8 +103,22 @@ public class OrderService(
         return consumer.Id;
     }
 
-    private async Task<OrderDto> CreateAsync(PlaceOrderRequest request, Func<CancellationToken, Task<Guid>> resolveConsumer,
-        Guid? handledByUserId, CancellationToken ct)
+    public async Task<OrderPreview> PreviewAsync(PlaceOrderRequest request, CancellationToken ct = default)
+    {
+        var (_, found) = await CheckAsync(request, ct);
+        var lines = request.Items.Select(i =>
+        {
+            var pastry = found[i.PastryId];
+            if (!pastry.IsAvailable) throw new DomainException($"'{pastry.Name}' is not available right now.");
+            var cakeMessage = string.IsNullOrWhiteSpace(i.CakeMessage) ? null : i.CakeMessage.Trim();
+            return new OrderPreviewLine(pastry.Id, pastry.Name, i.Quantity, pastry.Price, pastry.Price * i.Quantity, cakeMessage);
+        }).ToList();
+        var subtotal = lines.Sum(l => l.LineTotal);
+        return new OrderPreview(request, lines, subtotal, _options.DeliveryFee, subtotal + _options.DeliveryFee);
+    }
+
+    /// <summary>The checks every new menu order goes through. Returns the local time and the ordered pastries.</summary>
+    private async Task<(DateTime NowLocal, Dictionary<Guid, Pastry> Pastries)> CheckAsync(PlaceOrderRequest request, CancellationToken ct)
     {
         await placeValidator.ValidateAndThrowAsync(request, ct);
 
@@ -122,7 +139,13 @@ public class OrderService(
         var found = (await pastries.GetByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
         var missing = ids.Where(id => !found.ContainsKey(id)).ToList();
         if (missing.Count > 0) throw new NotFoundException("Pastry", string.Join(", ", missing));
+        return (nowLocal, found);
+    }
 
+    private async Task<OrderDto> CreateAsync(PlaceOrderRequest request, Func<CancellationToken, Task<Guid>> resolveConsumer,
+        Guid? handledByUserId, CancellationToken ct)
+    {
+        var (nowLocal, found) = await CheckAsync(request, ct);
         var consumerId = await resolveConsumer(ct);
         var order = new Order(await NewOrderCodeAsync(nowLocal, ct), consumerId, request.RecipientName,
             request.RecipientPhone, request.DeliveryAddress, request.District, request.DeliveryDate,
