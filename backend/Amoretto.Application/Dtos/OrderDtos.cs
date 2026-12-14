@@ -4,6 +4,17 @@ namespace Amoretto.Application.Dtos;
 
 public record OrderLookupRequest(string PhoneNumber);
 
+/// <summary>One line of an order that hasn't been placed yet, priced from today's menu.</summary>
+public record OrderPreviewLine(Guid PastryId, string Name, int Quantity, decimal UnitPrice, decimal LineTotal, string? CakeMessage);
+
+/// <summary>An order checked against the same rules as placing it, but not saved.</summary>
+public record OrderPreview(
+    PlaceOrderRequest Order,
+    IReadOnlyList<OrderPreviewLine> Lines,
+    decimal Subtotal,
+    decimal DeliveryFee,
+    decimal Total);
+
 public record OrderItemRequest(Guid PastryId, int Quantity, string? CakeMessage);
 
 public record PlaceOrderRequest(

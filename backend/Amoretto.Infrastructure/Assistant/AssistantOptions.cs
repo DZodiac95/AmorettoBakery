@@ -11,7 +11,7 @@ public class AssistantOptions
     public int MaxTokens { get; set; } = 1024;
 
     /// <summary>Most tool rounds (menu lookups) per question, so a reply can't loop.</summary>
-    public int MaxToolRounds { get; set; } = 3;
+    public int MaxToolRounds { get; set; } = 4;
 
     /// <summary>
     /// The Claude API key for local development (user secrets or the Assistant__ApiKey environment variable).
