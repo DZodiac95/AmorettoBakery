@@ -7,6 +7,7 @@ import { routes } from './app.routes';
 import { OrderForm } from './components/order-form/order-form';
 import { MyOrders } from './pages/my-orders/my-orders';
 import { Order } from './pages/order/order';
+import { CustomCakeRequestService } from './services/custom-cake-request.service';
 
 const customer = { id: 'c-1', username: 'mai.tran', fullName: 'Mai Tran', email: null, phoneNumber: '0901234567' };
 const session = () => ({ token: 'customer-token', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), consumer: customer });
@@ -225,5 +226,23 @@ describe('Custom cakes', () => {
     expect(details.textContent).toContain('White chocolate peonies');
     expect(details.querySelector('.track__design img')?.getAttribute('src')).toContain('custom-cakes/a.jpg');
     expect(details.textContent).toContain('950.000');
+  });
+  it('starts a custom cake request with a picture the assistant drew, without uploading it again', () => {
+    const imageUrl = 'http://localhost:5080/uploads/custom-requests/0123456789abcdef0123456789abcdef.jpg';
+    TestBed.inject(CustomCakeRequestService).start({ description: 'Pink two-tier cake with roses', imageUrl });
+    const { fixture, el } = openOrderPage(false);
+    expect((el.querySelector('[formcontrolname="description"]') as HTMLTextAreaElement).value).toBe('Pink two-tier cake with roses');
+    expect((el.querySelector('.custom-photo img') as HTMLImageElement).src).toBe(imageUrl);
+
+    type(el, '[formcontrolname="recipientName"]', 'Thu Ha');
+    type(el, '[formcontrolname="recipientPhone"]', '0912000111');
+    type(el, '[formcontrolname="deliveryAddress"]', '3 Hang Gai');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    http.expectNone(`${environment.apiUrl}/orders/custom/images`);
+    const req = http.expectOne(`${environment.apiUrl}/orders/custom/guest`);
+    expect(req.request.body.requestImageUrl).toBe(imageUrl);
+    req.flush(customOrder({ customRequestImageUrl: imageUrl }));
+    fixture.detectChanges();
+    expect(TestBed.inject(CustomCakeRequestService).pending()).toBeNull();
   });
 });

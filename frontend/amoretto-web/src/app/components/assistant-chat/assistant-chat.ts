@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { VndPipe } from '../../pipes/vnd.pipe';
 import { AssistantService, ChatMessage, MAX_MESSAGE_LENGTH } from '../../services/assistant.service';
 import { apiErrorMessage } from '../../services/api-error';
+import { CustomCakeRequestService } from '../../services/custom-cake-request.service';
 import { ShopOrderService } from '../../services/shop-order.service';
 
 /** The API keeps at most this many messages per chat, so older ones are dropped from what we send. */
@@ -22,6 +23,8 @@ const GREETING = "Hi! I'm the Amoretto assistant. Ask me about our cakes, prices
 export class AssistantChat {
   private readonly assistant = inject(AssistantService);
   private readonly shop = inject(ShopOrderService);
+  private readonly customCakes = inject(CustomCakeRequestService);
+  private readonly router = inject(Router);
   private readonly log = viewChild<ElementRef<HTMLElement>>('log');
   private readonly input = viewChild<ElementRef<HTMLTextAreaElement>>('input');
 
@@ -68,12 +71,10 @@ export class AssistantChat {
     this.assistant.ask(this.trimmed(history)).subscribe({
       next: (reply) => {
         this.sending.set(false);
-        this.messages.update((m) => [
-          ...m,
-          reply.orderDraft
-            ? { role: 'assistant', content: reply.reply, orderDraft: reply.orderDraft }
-            : { role: 'assistant', content: reply.reply },
-        ]);
+        const message: ChatMessage = { role: 'assistant', content: reply.reply };
+        if (reply.orderDraft) message.orderDraft = reply.orderDraft;
+        if (reply.cakePreview) message.cakePreview = reply.cakePreview;
+        this.messages.update((m) => [...m, message]);
       },
       error: (err: unknown) => {
         this.sending.set(false);
@@ -101,6 +102,15 @@ export class AssistantChat {
         this.placeError.set({ index, message: apiErrorMessage(err, 'We couldn\'t place the order. Please try again.') });
       },
     });
+  }
+
+  /** Opens the Order page's custom cake form with this picture and description filled in. */
+  useCakePreview(index: number): void {
+    const preview = this.messages()[index]?.cakePreview;
+    if (!preview) return;
+    this.customCakes.start(preview);
+    this.open.set(false);
+    void this.router.navigate(['/order'], { queryParams: { type: 'custom' } });
   }
 
   /** Only the newest summary can be placed, so an old one isn't ordered by mistake. */
@@ -147,7 +157,8 @@ export class AssistantChat {
             (m): m is ChatMessage =>
               (m?.role === 'user' || m?.role === 'assistant') &&
               typeof m?.content === 'string' &&
-              (m.orderDraft === undefined || Array.isArray(m.orderDraft?.lines)),
+              (m.orderDraft === undefined || Array.isArray(m.orderDraft?.lines)) &&
+              (m.cakePreview === undefined || typeof m.cakePreview?.imageUrl === 'string'),
           )
         : [];
     } catch {

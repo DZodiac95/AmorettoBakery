@@ -99,7 +99,7 @@
               <span class="field__label">Photo of a cake you like (optional)</span>
               @if (requestImagePreview(); as src) {
                 <div class="custom-photo">
-                  <img [src]="src" alt="The photo you chose" />
+                  <img [src]="src" [alt]="requestImageUrl() ? 'The cake the assistant drew' : 'The photo you chose'" />
                   <div class="custom-photo__actions">
                     <label class="upload__change">
                       Change

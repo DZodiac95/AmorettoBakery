@@ -4,7 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
+import { Router } from '@angular/router';
 import { AssistantChat } from './components/assistant-chat/assistant-chat';
+import { CustomCakeRequestService } from './services/custom-cake-request.service';
 
 describe('Assistant chat', () => {
   let http: HttpTestingController;
@@ -177,5 +179,31 @@ describe('Assistant chat', () => {
     expect(el.querySelectorAll('.order-card').length).toBe(2);
     expect(el.querySelectorAll('.order-card__place').length).toBe(1);
     expect(el.querySelectorAll('.order-card')[1].querySelector('.order-card__place')).not.toBeNull();
+  });
+
+  it('shows a cake picture the assistant drew and starts a custom cake request with it', async () => {
+    const { fixture, el } = open();
+    ask(fixture, el, 'Can you show me a pink cake with roses?');
+    const cakePreview = { imageUrl: 'http://localhost:5080/uploads/custom-requests/a.jpg', description: 'Pink cake with roses' };
+    http.expectOne(url).flush({ reply: 'Here is a preview.', orderDraft: null, cakePreview });
+    fixture.detectChanges();
+    const card = el.querySelector('.cake-card') as HTMLElement;
+    expect((card.querySelector('img') as HTMLImageElement).src).toBe(cakePreview.imageUrl);
+    expect(card.textContent).toContain('AI preview only');
+
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    (card.querySelector('button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(TestBed.inject(CustomCakeRequestService).pending()).toEqual(cakePreview);
+    expect(navigate).toHaveBeenCalledWith(['/order'], { queryParams: { type: 'custom' } });
+    expect(el.querySelector('.chat')).toBeNull();
+
+    // The assistant is told it already drew this picture.
+    (el.querySelector('.chat-bubble') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    ask(fixture, el, 'Make it blue');
+    const next = http.expectOne(url);
+    expect(next.request.body.messages[1].content).toBe('Here is a preview.\n\n[Cake preview shown]');
+    next.flush({ reply: 'ok', orderDraft: null });
   });
 });

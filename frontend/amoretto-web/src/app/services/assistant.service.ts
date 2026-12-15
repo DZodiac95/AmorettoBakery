@@ -23,11 +23,20 @@ export interface ChatMessage {
   orderDraft?: OrderDraft;
   /** The order code once the customer placed the draft. */
   placedOrderCode?: string;
+  /** Set on an assistant message that came with an AI picture of a custom cake. */
+  cakePreview?: CakePreview;
+}
+
+/** An AI picture of the custom cake the customer described. */
+export interface CakePreview {
+  imageUrl: string;
+  description: string;
 }
 
 export interface AssistantReply {
   reply: string;
   orderDraft: OrderDraft | null;
+  cakePreview?: CakePreview | null;
 }
 
 /** Talks to the bakery's AI assistant through our own API, which holds the Claude key. */
@@ -42,10 +51,16 @@ export class AssistantService {
     });
   }
 
-  /** What the assistant sees of a message: an order summary turns into a short note saying whether it was placed. */
+  /** What the assistant sees of a message: an order summary or a picture turns into a short note. */
   private textFor(m: ChatMessage): string {
-    if (!m.orderDraft) return m.content;
-    const note = m.placedOrderCode ? `[Order ${m.placedOrderCode} placed]` : '[Order summary shown, not placed yet]';
+    const note = m.orderDraft
+      ? m.placedOrderCode
+        ? `[Order ${m.placedOrderCode} placed]`
+        : '[Order summary shown, not placed yet]'
+      : m.cakePreview
+        ? '[Cake preview shown]'
+        : null;
+    if (!note) return m.content;
     return `${m.content.slice(0, MAX_MESSAGE_LENGTH - note.length - 2)}\n\n${note}`;
   }
 }

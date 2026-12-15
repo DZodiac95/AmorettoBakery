@@ -47,6 +47,11 @@ public static class DependencyInjection
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
         services.AddSingleton<AnthropicClientProvider>();
         services.AddScoped<IAssistantService, ClaudeAssistantService>();
+
+        services.Configure<CakeImageOptions>(configuration.GetSection(CakeImageOptions.SectionName));
+        services.AddMemoryCache();
+        services.AddSingleton<ICakeImageQuota, CakeImageQuota>();
+        services.AddHttpClient<ICakeImageGenerator, AzureOpenAiCakeImageGenerator>(http => http.Timeout = TimeSpan.FromMinutes(2));
         return services;
     }
 }
