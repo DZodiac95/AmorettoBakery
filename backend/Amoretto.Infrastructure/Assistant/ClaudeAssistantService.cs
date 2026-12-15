@@ -71,6 +71,9 @@ public sealed class ClaudeAssistantService(
     AnthropicClientProvider clients,
     IPastryService pastries,
     IOrderService orders,
+    ICakeImageGenerator images,
+    ICakeImageQuota quota,
+    IImageUploadService uploads,
     IValidator<AssistantChatRequest> validator,
     IOptions<AssistantOptions> options,
     IOptions<OrderOptions> orderOptions,
@@ -78,6 +81,7 @@ public sealed class ClaudeAssistantService(
 {
     private const string MenuTool = "get_menu";
     private const string OrderTool = "prepare_order";
+    private const string DrawTool = "draw_cake_preview";
 
     /// <summary>Delivery windows the Order page offers.</summary>
     public static readonly string[] TimeSlots = ["08:00-10:00", "10:00-12:00", "14:00-16:00", "16:00-18:00", "18:00-20:00"];
@@ -87,7 +91,7 @@ public sealed class ClaudeAssistantService(
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public async Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, CancellationToken ct = default)
+    public async Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, string clientKey, CancellationToken ct = default)
     {
         await validator.ValidateAndThrowAsync(request, ct);
         var client = clients.Client ?? throw new AssistantUnavailableException("The assistant isn't available right now.");
@@ -100,6 +104,10 @@ public sealed class ClaudeAssistantService(
             .ToList();
 
         OrderPreview? draft = null;
+        CakePreview? cake = null;
+        List<Tool> tools = images.IsEnabled
+            ? [MenuToolDefinition, OrderToolDefinition, DrawToolDefinition]
+            : [MenuToolDefinition, OrderToolDefinition];
         try
         {
             for (var round = 0; ; round++)
@@ -109,8 +117,8 @@ public sealed class ClaudeAssistantService(
                 {
                     Model = settings.Model,
                     MaxTokens = settings.MaxTokens,
-                    System = SystemPrompt(orderOptions.Value),
-                    Tools = [MenuToolDefinition, OrderToolDefinition],
+                    System = SystemPrompt(orderOptions.Value, images.IsEnabled),
+                    Tools = tools.Select(t => new ToolUnion(t)).ToList(),
                     ToolChoice = lastRound ? new ToolChoiceNone() : new ToolChoiceAuto(),
                     OutputConfig = new OutputConfig { Effort = Effort.Low },
                     Messages = messages,
@@ -118,7 +126,7 @@ public sealed class ClaudeAssistantService(
 
                 if (response.StopReason == "refusal")
                     return new AssistantChatResponse(
-                        "Sorry, I can't help with that. I can answer questions about our cakes, prices, ordering and delivery.", draft);
+                        "Sorry, I can't help with that. I can answer questions about our cakes, prices, ordering and delivery.", draft, cake);
 
                 var toolUses = response.Content.Select(b => b.Value).OfType<ToolUseBlock>().ToList();
                 if (toolUses.Count == 0)
@@ -126,10 +134,10 @@ public sealed class ClaudeAssistantService(
                     var text = string.Join("\n\n", response.Content.Select(b => b.Value).OfType<TextBlock>()
                         .Select(t => t.Text.Trim()).Where(t => t.Length > 0));
                     if (text.Length == 0)
-                        text = draft is null
-                            ? "Sorry, I didn't catch that. Could you ask again?"
-                            : "Here's your order. Please check it and press Place order.";
-                    return new AssistantChatResponse(text, draft);
+                        text = draft is not null ? "Here's your order. Please check it and press Place order."
+                            : cake is not null ? "Here's a preview of your cake. Our baker will design the real one and call you with the price."
+                            : "Sorry, I didn't catch that. Could you ask again?";
+                    return new AssistantChatResponse(text, draft, cake);
                 }
 
                 // Send Claude's turn back unchanged, then one result for each tool call.
@@ -137,7 +145,13 @@ public sealed class ClaudeAssistantService(
                 List<ContentBlockParam> results = [];
                 foreach (var toolUse in toolUses)
                 {
-                    if (toolUse.Name == OrderTool)
+                    if (toolUse.Name == DrawTool && images.IsEnabled)
+                    {
+                        var (result, preview) = await DrawCakeAsync(toolUse, clientKey, cake is not null, ct);
+                        results.Add(result);
+                        if (preview is not null) cake = preview;
+                    }
+                    else if (toolUse.Name == OrderTool)
                     {
                         var (result, preview) = await PrepareOrderAsync(toolUse, ct);
                         results.Add(result);
@@ -241,6 +255,89 @@ public sealed class ClaudeAssistantService(
         }
     }
 
+    /// <summary>
+    /// Draws the cake the customer described and saves the picture with the custom cake photos. Only one picture
+    /// per question, within the device and daily allowance.
+    /// </summary>
+    private async Task<(ToolResultBlockParam Result, CakePreview? Preview)> DrawCakeAsync(
+        ToolUseBlock toolUse, string clientKey, bool alreadyDrew, CancellationToken ct)
+    {
+        ToolResultBlockParam Error(string message) =>
+            new() { ToolUseID = toolUse.ID, Content = message, IsError = true };
+
+        if (alreadyDrew) return (Error("Only one picture per message. Show the customer this one first."), null);
+
+        DrawCakeInput? input;
+        try
+        {
+            input = JsonSerializer.Deserialize<DrawCakeInput>(JsonSerializer.Serialize(toolUse.Input, ToolJson), ToolJson);
+        }
+        catch (JsonException ex)
+        {
+            return (Error($"The cake details couldn't be read: {ex.Message}"), null);
+        }
+        var description = input?.Description?.Trim() ?? "";
+        var prompt = input?.Prompt?.Trim() ?? "";
+        if (description.Length == 0 || prompt.Length == 0)
+            return (Error("Both description and prompt are needed."), null);
+        if (description.Length > 900) description = description[..900];
+        if (prompt.Length > 2000) prompt = prompt[..2000];
+
+        if (!quota.TryTake(clientKey, out var reason))
+            return (Error(reason!), null);
+
+        try
+        {
+            var jpeg = await images.GenerateAsync(
+                "Photorealistic product photo of a handmade cake from a small artisan bakery in Hanoi, Vietnam. " +
+                "The whole cake is in frame, on a simple cake stand, soft natural light, plain light background. " +
+                "No people, no brand logos, no watermarks, and no text except any writing the cake itself should have. " +
+                "The cake: " + prompt, ct);
+            await using var stream = new MemoryStream(jpeg);
+            var path = await uploads.SaveCustomRequestImageAsync(stream, jpeg.Length, ct);
+            return (new ToolResultBlockParam
+            {
+                ToolUseID = toolUse.ID,
+                Content =
+                    "The customer now sees the picture with a button that starts a custom cake request with it. " +
+                    "Remind them in one sentence that it is only an AI preview: our baker designs the real cake, " +
+                    "then calls with the price. They can ask for changes to get a new picture.",
+            }, new CakePreview(path, description));
+        }
+        catch (CakeImageRejectedException)
+        {
+            return (Error("The picture was blocked by the image model's safety rules. Ask the customer to describe it differently."), null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException { InnerException: TimeoutException } or Azure.Identity.AuthenticationFailedException)
+        {
+            logger.LogError(ex, "Could not draw a cake preview");
+            return (Error("Drawing isn't working right now. Apologise, and suggest describing the cake on the Order page under Custom cake."), null);
+        }
+    }
+
+    private sealed record DrawCakeInput(string? Description, string? Prompt);
+
+    private static readonly Tool DrawToolDefinition = new()
+    {
+        Name = DrawTool,
+        Description =
+            "Draws an AI picture of a custom cake the customer is imagining and shows it to them, with a button to send " +
+            "it with a custom cake request. Use it only for custom cakes, after you know the size or number of guests, " +
+            "flavour, colours and decorations (ask first if these are missing). Each picture costs money, so draw once " +
+            "per request and again only when the customer asks for changes. Never draw real people, cartoon or film " +
+            "characters, or brand logos: suggest they upload their own photo on the Order page instead.",
+        InputSchema = new()
+        {
+            Properties = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""
+                {
+                  "description": { "type": "string", "maxLength": 900, "description": "Short summary of the cake for the baker, in the customer's language: occasion, size, flavour, colours, decorations and any writing." },
+                  "prompt": { "type": "string", "maxLength": 2000, "description": "Detailed English description of how the cake looks, for the image model: shape, tiers, size, colours, frosting, decorations, toppings and any writing on it." }
+                }
+                """)!,
+            Required = ["description", "prompt"],
+        },
+    };
+
     private sealed record PrepareOrderItem(Guid PastryId, int Quantity, string? CakeMessage);
 
     private sealed record PrepareOrderInput(
@@ -306,7 +403,7 @@ public sealed class ClaudeAssistantService(
         InputSchema = new() { Properties = new Dictionary<string, JsonElement>() },
     };
 
-    private static string SystemPrompt(OrderOptions orders)
+    private static string SystemPrompt(OrderOptions orders, bool canDraw)
     {
         var vn = CultureInfo.GetCultureInfo("vi-VN");
         var zone = TimeZoneInfo.FindSystemTimeZoneById(orders.TimeZone);
@@ -340,6 +437,13 @@ public sealed class ClaudeAssistantService(
             - prepare_order only shows the customer a summary. Never say the order is placed: tell them to check the
               summary and press Place order. Staff will call to confirm.
             - Custom cakes can't be ordered in this chat: point customers to the Order page under "Custom cake".
+            {(canDraw ? """
+            - You can draw a preview of a custom cake with draw_cake_preview. Offer it when a customer is describing
+              a custom cake. Ask first for anything important that's missing (size or number of guests, flavour,
+              colours, decorations, writing), then draw. Say it's only an AI preview: our baker designs the real cake
+              and calls with the price. Under the picture there is a button that starts the custom cake request.
+            - A line like "[Cake preview shown]" in the chat means you already drew that picture.
+            """ : "- You can't draw pictures of cakes.")}
             - You can't change or cancel orders, look up existing orders, or promise discounts. Point customers to the
               My orders page or to Zalo.
             - A line like "[Order AMO-... placed]" in the chat means the customer placed that order with the button.

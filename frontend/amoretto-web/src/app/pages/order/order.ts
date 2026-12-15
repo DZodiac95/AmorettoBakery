@@ -10,6 +10,7 @@ import { MAX_IMAGE_BYTES } from '../../components/pastry-form/pastry-form';
 import { Pastry } from '../../models/pastry';
 import { VndPipe } from '../../pipes/vnd.pipe';
 import { apiErrorMessage } from '../../services/api-error';
+import { CustomCakeRequestService } from '../../services/custom-cake-request.service';
 import { CustomerAuthService } from '../../services/customer-auth.service';
 import { PastryService } from '../../services/pastry.service';
 import { ShopOrderService } from '../../services/shop-order.service';
@@ -43,6 +44,7 @@ export class Order implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly shop = inject(ShopOrderService);
   private readonly router = inject(Router);
+  private readonly customCakes = inject(CustomCakeRequestService);
   protected readonly customers = inject(CustomerAuthService);
 
   /** Pastry to start the order with, from `/order?pastry=<id>`. */
@@ -83,6 +85,8 @@ export class Order implements OnInit, OnDestroy {
   protected readonly requestImage = signal<File | null>(null);
   protected readonly requestImagePreview = signal<string | null>(null);
   protected readonly requestImageError = signal<string | null>(null);
+  /** A picture already saved on the server, such as one the assistant drew. Sent instead of uploading a file. */
+  protected readonly requestImageUrl = signal<string | null>(null);
 
   protected readonly form = this.fb.group({
     recipientName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -114,6 +118,20 @@ export class Order implements OnInit, OnDestroy {
       const { recipientName, recipientPhone } = this.form.controls;
       if (!recipientName.dirty) recipientName.setValue(customer.fullName);
       if (!recipientPhone.dirty) recipientPhone.setValue(customer.phoneNumber);
+    });
+
+    // A cake the assistant drew: start the custom cake request with its picture and description.
+    effect(() => {
+      if (!this.customCakes.pending()) return;
+      const cake = this.customCakes.take();
+      if (!cake) return;
+      this.setKind('custom');
+      this.form.controls.description.setValue(cake.description.slice(0, 1000));
+      this.releasePreview();
+      this.requestImage.set(null);
+      this.requestImageError.set(null);
+      this.requestImageUrl.set(cake.imageUrl);
+      this.requestImagePreview.set(cake.imageUrl);
     });
   }
 
@@ -167,19 +185,21 @@ export class Order implements OnInit, OnDestroy {
     }
     this.requestImageError.set(null);
     this.releasePreview();
+    this.requestImageUrl.set(null);
     this.requestImage.set(file);
     this.requestImagePreview.set(URL.createObjectURL(file));
   }
 
   removeRequestImage(): void {
     this.releasePreview();
+    this.requestImageUrl.set(null);
     this.requestImage.set(null);
     this.requestImageError.set(null);
   }
 
   private releasePreview(): void {
     const url = this.requestImagePreview();
-    if (url) URL.revokeObjectURL(url);
+    if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
     this.requestImagePreview.set(null);
   }
 
@@ -216,7 +236,7 @@ export class Order implements OnInit, OnDestroy {
       paymentMethod: value.paymentMethod,
     };
     const photo = this.requestImage();
-    const requestImageUrl$: Observable<string | null> = photo ? this.shop.uploadRequestImage(photo) : of(null);
+    const requestImageUrl$: Observable<string | null> = photo ? this.shop.uploadRequestImage(photo) : of(this.requestImageUrl());
     const request =
       this.kind() === 'custom'
         ? requestImageUrl$.pipe(

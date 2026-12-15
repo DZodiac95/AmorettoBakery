@@ -11,13 +11,15 @@ public record AssistantChatRequest(IReadOnlyList<AssistantChatMessage> Messages)
 
 /// <summary>
 /// The assistant's reply. OrderDraft is set when the assistant prepared an order: the website shows it as a
-/// summary card, and the order is only placed when the customer presses Place order there.
+/// summary card, and the order is only placed when the customer presses Place order there. CakePreview is set
+/// when the assistant drew a custom cake; the customer can send it with a custom cake request.
 /// </summary>
-public record AssistantChatResponse(string Reply, OrderPreview? OrderDraft = null);
+public record AssistantChatResponse(string Reply, OrderPreview? OrderDraft = null, CakePreview? CakePreview = null);
 
 public interface IAssistantService
 {
-    Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, CancellationToken ct = default);
+    /// <param name="clientKey">Identifies the device (its IP address), for the picture allowance.</param>
+    Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, string clientKey, CancellationToken ct = default);
 }
 
 /// <summary>The assistant isn't set up (no API key) or Claude can't be reached right now.</summary>

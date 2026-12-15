@@ -17,6 +17,15 @@
       <p class="chat__msg chat__msg--assistant">{{ greeting }}</p>
       @for (m of messages(); track $index; let i = $index) {
         <p class="chat__msg" [class.chat__msg--user]="m.role === 'user'" [class.chat__msg--assistant]="m.role === 'assistant'">{{ m.content }}</p>
+        @if (m.cakePreview; as cake) {
+          <figure class="cake-card">
+            <a [href]="cake.imageUrl" target="_blank" rel="noopener">
+              <img [src]="cake.imageUrl" alt="AI preview of the cake you described" loading="lazy" />
+            </a>
+            <figcaption>AI preview only. Our baker designs the real cake and calls you with the price.</figcaption>
+            <button type="button" class="order-card__place" (click)="useCakePreview(i)">Use this for my custom cake</button>
+          </figure>
+        }
         @if (m.orderDraft; as draft) {
           <div class="order-card" [class.is-placed]="m.placedOrderCode">
             <strong class="order-card__title">Your order</strong>
