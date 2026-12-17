@@ -328,6 +328,81 @@ Use `tar.exe`, not `Compress-Archive`: Windows PowerShell 5.1 writes backslashes
 | Staff login, then `/api/admin/orders` | Token returned and order `AMR-000001` listed. Run with the published API on `localhost:5080` against the Azure vault and database. |
 | Signing in on the live `/login` page and opening the orders table | Not checked by hand yet |
 
+## 13. Move the API to Japan East (planned 2026-12-18)
+
+**Why:** the website assistant got `403 Request not allowed` from Claude on every call. The API ran in East Asia, which is Hong Kong, and Hong Kong isn't on [Anthropic's supported regions](https://platform.claude.com/docs/en/api/supported-regions). Japan is. Southeast Asia (Singapore) would be closer, but this subscription's F1 quota there was 0 (section 12, step 4).
+
+Azure can't move an App Service app to another region, so a new app is created and the old one stays until the new one is checked.
+
+| What | Old | New |
+|---|---|---|
+| App Service plan | `plan-amoretto-api` (F1, East Asia) | `plan-amoretto-api-jp` (F1, Japan East) |
+| API | `amoretto-api-b6dn` | `amoretto-api-b6dn-jp` |
+| API address | https://amoretto-api-b6dn.azurewebsites.net/api | https://amoretto-api-b6dn-jp.azurewebsites.net/api |
+
+Unchanged: the website, the database (East Asia), Key Vault (Southeast Asia) and the Azure OpenAI resource. The database is reached through `AllowAzureServices`, which covers the new app too.
+
+The pull request that comes with this section points the deploy workflow and the website at the new address, and adds `database/migrations/2026-12-18-move-api-host.sql`, which rewrites saved picture links to the new address. **Do steps 1 to 6 before merging it.**
+
+```powershell
+$rg = 'rg-amoretto-bakery'; $old = 'amoretto-api-b6dn'; $new = 'amoretto-api-b6dn-jp'
+$plan = 'plan-amoretto-api-jp'; $loc = 'japaneast'
+
+# 1. New plan and app.
+#    If the plan fails with a quota error (like Southeast Asia did), stop here: try koreacentral or
+#    australiaeast instead (both supported by Anthropic), or use --sku B1 (paid).
+az appservice plan create -n $plan -g $rg -l $loc --sku F1 --is-linux
+az webapp create -n $new -g $rg -p $plan --runtime "DOTNETCORE:10.0" --https-only true
+$principal = az webapp identity assign -n $new -g $rg --query principalId -o tsv
+
+# 2. Give the new app's identity the same access as the old one.
+$kvScope = az keyvault show -n kv-amoretto-b6dn -g $rg --query id -o tsv
+az role assignment create --assignee-object-id $principal --assignee-principal-type ServicePrincipal --role "Key Vault Secrets User" --scope $kvScope
+$openai = '<your Azure OpenAI resource name>'; $openaiRg = 'rg-amoretto-bakery'
+$aiScope = az cognitiveservices account show -n $openai -g $openaiRg --query id -o tsv
+az role assignment create --assignee-object-id $principal --assignee-principal-type ServicePrincipal --role "Cognitive Services OpenAI User" --scope $aiScope
+
+# 3. Let the GitHub deploy login deploy to the new app (same role it has on the old one).
+$sp = az ad sp show --id '<AZURE_CLIENT_ID>' --query id -o tsv
+$newScope = az webapp show -n $new -g $rg --query id -o tsv
+az role assignment create --assignee-object-id $sp --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $newScope
+
+# 4. Copy the app settings. They hold no secret values: Jwt__Key is a Key Vault reference.
+$settings = @{}
+(az webapp config appsettings list -n $old -g $rg -o json | ConvertFrom-Json) | ForEach-Object { $settings[$_.name] = $_.value }
+$settings | ConvertTo-Json | Set-Content _to_delete\new-settings.json
+az webapp config appsettings set -n $new -g $rg --settings "@_to_delete\new-settings.json" -o none
+Remove-Item _to_delete\new-settings.json
+az webapp config appsettings list -n $new -g $rg --query "[].name" -o tsv   # should match the old list
+
+# 5. Copy the uploaded pictures (pastry photos, custom cake photos and previews).
+$token = az account get-access-token --query accessToken -o tsv
+Invoke-WebRequest "https://$old.scm.azurewebsites.net/api/zip/home/data/uploads/" -Headers @{ Authorization = "Bearer $token" } -OutFile _to_delete\uploads.zip
+Invoke-RestMethod -Method Put "https://$new.scm.azurewebsites.net/api/zip/home/data/uploads/" -Headers @{ Authorization = "Bearer $token" } -InFile _to_delete\uploads.zip -ContentType 'application/zip'
+
+# 6. Deploy today's main to the new app and check it before switching the website.
+git checkout main; git pull
+dotnet publish backend\Amoretto.Api -c Release -o _to_delete\api-publish
+tar.exe -a -c -f _to_delete\api-publish.zip -C _to_delete\api-publish *
+az webapp deploy -g $rg -n $new --src-path _to_delete\api-publish.zip --type zip
+Invoke-WebRequest "https://$new.azurewebsites.net/api/pastries" | Select-Object StatusCode
+$body = '{"messages":[{"role":"user","content":"How much is delivery?"}]}'
+(Invoke-WebRequest "https://$new.azurewebsites.net/api/assistant/chat" -Method Post -ContentType 'application/json' -Body $body -SkipHttpErrorCheck).Content
+```
+
+Step 6 should end with a real answer from the assistant instead of "busy". The first call can take a minute while the app and database wake up.
+
+7. **Merge the pull request.** The deploy runs the migration (picture links), deploys the API to the new app and the website with the new address.
+8. **Check the live site:** the menu loads with photos, the assistant answers, and staff can sign in.
+9. **Remove the old app** once everything works for a few days (this can't be undone):
+
+```powershell
+az webapp delete -n amoretto-api-b6dn -g rg-amoretto-bakery
+az appservice plan delete -n plan-amoretto-api -g rg-amoretto-bakery
+```
+
+Also remove the old app's `Website Contributor` assignment if Azure lists it as orphaned under **Access control (IAM)**.
+
 ## Troubleshooting
 
 | Error | Fix |
