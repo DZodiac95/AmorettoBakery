@@ -5,7 +5,7 @@ Two workflows live in `.github/workflows`:
 | Workflow | Runs when | What it does |
 |---|---|---|
 | `ci.yml` (**CI**) | Every pull request into `main`, or by hand | Builds the backend in Release, fails if any NuGet package has a known vulnerability, runs the frontend unit tests and makes a production build of the site. |
-| `deploy.yml` (**Deploy to Azure**) | Every push to `main` (so, every merged pull request), or by hand from the Actions tab | Runs CI first. If it passes, runs the database migration scripts, then deploys the API to App Service `amoretto-api-b6dn`, then the website to Static Web Apps `amoretto-bakery-web`, checking that each one responds. |
+| `deploy.yml` (**Deploy to Azure**) | Every push to `main` (so, every merged pull request), or by hand from the Actions tab | Runs CI first. If it passes, runs the database migration scripts, then deploys the API to App Service `amoretto-api-b6dn-jp`, then the website to Static Web Apps `amoretto-bakery-web`, checking that each one responds. |
 
 All three jobs use the GitHub environment **production**. Add yourself as a required reviewer on it (step 4) if you want every deploy to wait for your click.
 
@@ -18,7 +18,7 @@ GitHub signs in to Azure with **OpenID Connect**: no Azure password or long-live
 Run these in PowerShell, signed in with `az login`:
 
 ```powershell
-$rg = 'rg-amoretto-bakery'; $app = 'amoretto-api-b6dn'; $repo = 'DZodiac95/AmorettoBakery'
+$rg = 'rg-amoretto-bakery'; $app = 'amoretto-api-b6dn-jp'; $repo = 'DZodiac95/AmorettoBakery'
 $sub = az account show --query id -o tsv
 $tenant = az account show --query tenantId -o tsv
 

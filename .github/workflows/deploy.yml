@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AZURE_WEBAPP_NAME: amoretto-api-b6dn
-  API_URL: https://amoretto-api-b6dn.azurewebsites.net/api
+  AZURE_WEBAPP_NAME: amoretto-api-b6dn-jp
+  API_URL: https://amoretto-api-b6dn-jp.azurewebsites.net/api
   SITE_URL: https://happy-sea-04c3d8700.8.azurestaticapps.net
   RESOURCE_GROUP: rg-amoretto-bakery
   SQL_SERVER_NAME: amoretto-sql-b6dn-ea

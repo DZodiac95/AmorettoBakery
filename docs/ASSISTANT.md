@@ -78,7 +78,7 @@ When `CakeImages:Endpoint` is empty, the tool is turned off and the assistant sa
 
 ```powershell
 $rg = "rg-amoretto-bakery"
-$app = "amoretto-api-b6dn"
+$app = "amoretto-api-b6dn-jp"
 $openai = "<your Azure OpenAI resource name>"
 
 $principal = az webapp identity show -n $app -g $rg --query principalId -o tsv
