@@ -377,7 +377,7 @@ az webapp config appsettings list -n $new -g $rg --query "[].name" -o tsv   # sh
 
 # 5. Copy the uploaded pictures (pastry photos, custom cake photos and previews).
 $token = az account get-access-token --query accessToken -o tsv
-Invoke-WebRequest "https://$old.scm.azurewebsites.net/api/zip/home/data/uploads/" -Headers @{ Authorization = "Bearer $token" } -OutFile _to_delete\uploads.zip
+Invoke-WebRequest "https://$old.scm.azurewebsites.net/api/zip/home/data/uploads/" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing -OutFile _to_delete\uploads.zip
 Invoke-RestMethod -Method Put "https://$new.scm.azurewebsites.net/api/zip/home/data/uploads/" -Headers @{ Authorization = "Bearer $token" } -InFile _to_delete\uploads.zip -ContentType 'application/zip'
 
 # 6. Deploy today's main to the new app and check it before switching the website.
@@ -385,9 +385,10 @@ git checkout main; git pull
 dotnet publish backend\Amoretto.Api -c Release -o _to_delete\api-publish
 tar.exe -a -c -f _to_delete\api-publish.zip -C _to_delete\api-publish *
 az webapp deploy -g $rg -n $new --src-path _to_delete\api-publish.zip --type zip
-Invoke-WebRequest "https://$new.azurewebsites.net/api/pastries" | Select-Object StatusCode
+Invoke-WebRequest "https://$new.azurewebsites.net/api/pastries" -UseBasicParsing | Select-Object StatusCode
 $body = '{"messages":[{"role":"user","content":"How much is delivery?"}]}'
-(Invoke-WebRequest "https://$new.azurewebsites.net/api/assistant/chat" -Method Post -ContentType 'application/json' -Body $body -SkipHttpErrorCheck).Content
+try { (Invoke-WebRequest "https://$new.azurewebsites.net/api/assistant/chat" -Method Post -ContentType 'application/json' -Body $body -UseBasicParsing).Content }
+catch { "Failed: $($_.Exception.Message) $($_.ErrorDetails.Message)" }
 ```
 
 Step 6 should end with a real answer from the assistant instead of "busy". The first call can take a minute while the app and database wake up.
